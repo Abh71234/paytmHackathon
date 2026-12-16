@@ -668,3 +668,7 @@ body {
   font-size: 0.78rem;
   color: var(--text-main);
 }
+
+.consent-hint {
+  color: #b45309;
+}

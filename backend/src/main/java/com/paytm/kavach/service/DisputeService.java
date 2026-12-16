@@ -7,18 +7,20 @@ import com.paytm.kavach.model.KavachModels.DisputeStep;
 import com.paytm.kavach.model.KavachModels.DisputeSubmitRequest;
 import com.paytm.kavach.model.KavachModels.DisputeTicket;
 import com.paytm.kavach.model.KavachModels.MockTransaction;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -32,9 +34,18 @@ public class DisputeService {
     private static final DateTimeFormatter IST_FORMAT =
             DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a 'IST'").withZone(ZoneId.of("Asia/Kolkata"));
 
+    private static final Set<String> NPCI_CATEGORIES = Set.of(
+            "NPCI_UDIR_TECH_DECLINE", "SOCIAL_ENGINEERING_1930", "UNAUTHORIZED_FRAUD_1930",
+            "MERCHANT_FAKE_SCREENSHOT", "NPCI_SETTLEMENT_DELAY");
+    private static final Set<String> SEVERITIES = Set.of("CRITICAL_GOLDEN_HOUR", "HIGH", "STANDARD");
+
     private final PiiRedactorService piiRedactorService;
     private final GeminiClientService geminiClientService;
-    private final Map<String, DisputeTicket> tickets = new ConcurrentHashMap<>();
+    private record StoredTicket(String ownerId, DisputeTicket ticket) {}
+
+    private final int maxStoredTickets;
+    /** Insertion-ordered so the oldest ticket is evicted first once the cap is reached. */
+    private final LinkedHashMap<String, StoredTicket> tickets = new LinkedHashMap<>();
     private final AtomicInteger ticketCounter = new AtomicInteger(1041);
 
     private final List<MockTransaction> mockScenarios = List.of(
@@ -88,9 +99,14 @@ public class DisputeService {
             )
     );
 
-    public DisputeService(PiiRedactorService piiRedactorService, GeminiClientService geminiClientService) {
+    public DisputeService(
+            PiiRedactorService piiRedactorService,
+            GeminiClientService geminiClientService,
+            @Value("${kavach.tickets.max-stored:500}") int maxStoredTickets
+    ) {
         this.piiRedactorService = piiRedactorService;
         this.geminiClientService = geminiClientService;
+        this.maxStoredTickets = maxStoredTickets;
     }
 
     public List<MockTransaction> getMockScenarios() {
@@ -103,15 +119,17 @@ public class DisputeService {
         }
 
         String summary = resolveSummary(request);
-        if (summary.isBlank() && (request.imageBase64() == null || request.imageBase64().isBlank())) {
+        boolean hasImage = ImageInputValidator.hasImage(request.imageBase64());
+        if (summary.isBlank() && !hasImage) {
             throw new IllegalArgumentException("Select a scenario or describe your transaction issue.");
         }
+        String imageMimeType = hasImage ? ImageInputValidator.validate(request.imageBase64(), request.imageMimeType()) : null;
 
         var redaction = piiRedactorService.redact(summary);
         Map<String, String> evidence = extractEvidence(request, summary);
 
         String lang = request.language() == null ? "en" : request.language().trim().toLowerCase(Locale.ROOT);
-        Optional<JsonNode> geminiJson = tryGeminiDisputeAnalysis(request, redaction.redactedText(), evidence, lang);
+        Optional<JsonNode> geminiJson = tryGeminiDisputeAnalysis(request, imageMimeType, redaction.redactedText(), evidence, lang);
         if (geminiJson.isPresent()) {
             return mapGeminiDispute(geminiJson.get(), evidence, redaction.redactedCount());
         }
@@ -119,45 +137,75 @@ public class DisputeService {
         return buildDeterministicDispute(request, summary, evidence, lang, redaction.redactedCount());
     }
 
-    public DisputeTicket submitTicket(DisputeSubmitRequest request) {
+    public DisputeTicket submitTicket(DisputeSubmitRequest request, String ownerId) {
         String id = "KAV-2026-" + ticketCounter.incrementAndGet();
         String now = IST_FORMAT.format(Instant.now());
-        boolean isFraud = request.npciCategory().contains("FRAUD") || request.npciCategory().contains("1930") || request.npciCategory().contains("SCAM");
+        String category = request.npciCategory().trim().toUpperCase(Locale.ROOT);
+        String utrLabel = request.utr() == null || request.utr().isBlank() ? "pending" : request.utr();
 
-        String sla = isFraud
-                ? "Immediate Bank Freeze + 1930 Golden Hour (< 24 hrs critical)"
-                : "NPCI UDIR Auto-Reversal / Remitter Resolution (T+1 to T+5 working days)";
-
+        String status;
+        String sla;
         List<String> timeline = new ArrayList<>();
         timeline.add(now + " — Ticket created & evidence packet verified by Kavach AI");
-        if (isFraud) {
-            timeline.add(now + " — Fraud flag raised to Beneficiary Bank & Cybercrime 1930 summary generated");
-        } else {
-            timeline.add(now + " — Queued to NPCI UPI Dispute Redressal (UDIR) for UTR " + (request.utr() == null || request.utr().isBlank() ? "pending" : request.utr()));
+        switch (category) {
+            case "NPCI_UDIR_TECH_DECLINE", "NPCI_SETTLEMENT_DELAY" -> {
+                status = "SUBMITTED_TO_NPCI_UDIR";
+                sla = "NPCI UDIR Auto-Reversal / Remitter Resolution (T+1 to T+5 working days)";
+                timeline.add(now + " — Queued to NPCI UPI Dispute Redressal (UDIR) for UTR " + utrLabel);
+            }
+            case "MERCHANT_FAKE_SCREENSHOT" -> {
+                status = "MERCHANT_FRAUD_REPORTED";
+                sla = "Merchant fraud desk review; preserve CCTV & forged screenshot for police / 1930";
+                timeline.add(now + " — Settlement ledger check requested & merchant fraud report logged");
+            }
+            default -> {
+                status = "ESCALATED_1930_PRIORITY";
+                sla = "Immediate Bank Freeze + 1930 Golden Hour (< 24 hrs critical)";
+                timeline.add(now + " — Fraud flag raised to Beneficiary Bank & Cybercrime 1930 summary generated");
+            }
         }
 
         DisputeTicket ticket = new DisputeTicket(
                 id,
-                request.npciCategory(),
-                isFraud ? "ESCALATED_1930_PRIORITY" : "SUBMITTED_TO_NPCI_UDIR",
+                category,
+                status,
                 request.utr() == null || request.utr().isBlank() ? "NOT_EXTRACTED" : request.utr(),
                 request.amountInr() == null || request.amountInr().isBlank() ? "N/A" : request.amountInr(),
                 sla,
                 now,
                 timeline
         );
-        tickets.put(id, ticket);
+        synchronized (tickets) {
+            tickets.put(id, new StoredTicket(normalizeOwner(ownerId), ticket));
+            while (tickets.size() > maxStoredTickets) {
+                tickets.remove(tickets.keySet().iterator().next());
+            }
+        }
         return ticket;
     }
 
-    public List<DisputeTicket> listTickets() {
-        return tickets.values().stream()
-                .sorted((a, b) -> b.ticketId().compareTo(a.ticketId()))
-                .toList();
+    /** Lists only the tickets created by the same browser (prototype-level isolation, not auth). */
+    public List<DisputeTicket> listTickets(String ownerId) {
+        String owner = normalizeOwner(ownerId);
+        List<DisputeTicket> result = new ArrayList<>();
+        synchronized (tickets) {
+            tickets.values().forEach(t -> {
+                if (t.ownerId().equals(owner)) {
+                    result.add(t.ticket());
+                }
+            });
+        }
+        Collections.reverse(result);
+        return result;
+    }
+
+    private static String normalizeOwner(String ownerId) {
+        return ownerId == null || ownerId.isBlank() ? "anonymous" : ownerId.trim();
     }
 
     private Optional<JsonNode> tryGeminiDisputeAnalysis(
             DisputeAnalyzeRequest request,
+            String imageMimeType,
             String redactedSummary,
             Map<String, String> evidence,
             String lang
@@ -190,7 +238,7 @@ public class DisputeService {
         return geminiClientService.generateJson(
                 prompt,
                 request.imageBase64(),
-                request.imageMimeType(),
+                imageMimeType,
                 request.apiKey()
         );
     }
@@ -209,9 +257,9 @@ public class DisputeService {
         )));
 
         return new DisputeAnalyzeResponse(
-                json.path("npciCategory").asText("NPCI_UDIR_TECH_DECLINE"),
+                oneOf(json.path("npciCategory").asText(""), NPCI_CATEGORIES, "NPCI_UDIR_TECH_DECLINE"),
                 json.path("regulatoryRoute").asText("NPCI UDIR / RBI Digital Payment Grievance"),
-                json.path("severity").asText("HIGH"),
+                oneOf(json.path("severity").asText(""), SEVERITIES, "HIGH"),
                 json.path("slaTimeline").asText("T+1 to T+5 working days"),
                 json.path("plainGuidance").asText("Follow the guided checklist below."),
                 evidence,
@@ -243,7 +291,7 @@ public class DisputeService {
         List<DisputeStep> steps;
         String cyber1930;
 
-        if (lower.contains("apk") || lower.contains("screen share") || lower.contains("without my consent") || lower.contains("unauthorized")) {
+        if (isUnauthorizedDebit(lower)) {
             npciCategory = "UNAUTHORIZED_FRAUD_1930";
             regulatoryRoute = "RBI Zero/Limited Liability + National Cybercrime Helpline 1930 + Bank Fraud Desk";
             severity = "CRITICAL_GOLDEN_HOUR";
@@ -255,7 +303,7 @@ public class DisputeService {
                     new DisputeStep(3, "Submit Zero-Liability Bank & Paytm Claim", "File the formal unauthorized transaction dispute inside Paytm Help & your remitter bank within 3 days of notification.", "Paytm + Bank")
             );
             cyber1930 = build1930Text("Unauthorized Debit / Malware APK", utr, amount, vpa, summary);
-        } else if (lower.contains("fake") && lower.contains("screenshot")) {
+        } else if (isMerchantFakeScreenshot(lower)) {
             npciCategory = "MERCHANT_FAKE_SCREENSHOT";
             regulatoryRoute = "Paytm for Business Merchant Fraud Desk + Local Police / 1930 Reporting";
             severity = "HIGH";
@@ -267,7 +315,7 @@ public class DisputeService {
                     new DisputeStep(3, "Log Fraud Attempt", "Preserve the customer screenshot/CCTV clip and file a merchant fraud report.", "User + Paytm")
             );
             cyber1930 = build1930Text("Merchant Fake Payment Screenshot Fraud", utr, amount, vpa, summary);
-        } else if (lower.contains("scam") || lower.contains("olx") || lower.contains("refund") || lower.contains("enter upi pin") || lower.contains("fraud")) {
+        } else if (isSocialEngineering(lower)) {
             npciCategory = "SOCIAL_ENGINEERING_1930";
             regulatoryRoute = "NPCI Fraud Reporting + National Cybercrime Helpline 1930 (Lien Marking)";
             severity = "CRITICAL_GOLDEN_HOUR";
@@ -314,6 +362,29 @@ public class DisputeService {
                 piiRedactedCount,
                 "KAVACH_LOCAL_DISPUTE_ENGINE"
         );
+    }
+
+    // Order matters: the most specific / most urgent category is checked first. A plain
+    // "debited but failed, no refund yet" complaint has none of these signals and falls
+    // through to the technical-decline route.
+    static boolean isUnauthorizedDebit(String lower) {
+        return KeywordMatcher.containsAny(lower, ".apk", "apk", "screen share", "screen sharing", "screenshare",
+                "anydesk", "teamviewer", "quicksupport", "rustdesk", "remote access",
+                "without my consent", "without my permission", "unauthorized", "unauthorised",
+                "did not authorize", "didn't authorize", "did not authorise", "didn't authorise");
+    }
+
+    static boolean isMerchantFakeScreenshot(String lower) {
+        return KeywordMatcher.containsAny(lower, "screenshot", "screen shot")
+                && KeywordMatcher.containsAny(lower, "fake", "edited", "forged", "settlement",
+                "soundbox", "shop", "merchant", "paid successfully");
+    }
+
+    static boolean isSocialEngineering(String lower) {
+        return KeywordMatcher.containsAny(lower, "scam", "scammed", "scammer", "fraud", "fraudster", "cheated",
+                "olx", "enter upi pin", "upi pin", "scan qr", "scan the qr", "scanned qr", "caller",
+                "called me", "impersonat", "fake buyer", "fake seller", "collect request",
+                "lottery", "telegram", "task job", "refund desk");
     }
 
     private String localizeGuidance(String kind, String lang, String amount, String utr) {
@@ -411,6 +482,11 @@ public class DisputeService {
         }
 
         return evidence;
+    }
+
+    private static String oneOf(String raw, Set<String> allowed, String fallback) {
+        String value = raw == null ? "" : raw.trim().toUpperCase(Locale.ROOT);
+        return allowed.contains(value) ? value : fallback;
     }
 
     private String firstNonBlank(String... candidates) {

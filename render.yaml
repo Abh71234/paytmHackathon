@@ -1,0 +1,21 @@
+# Render Blueprint: Dashboard → New → Blueprint → pick this repository.
+services:
+  - type: web
+    name: paytm-kavach-ai
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      # Optional. Leave empty to run on the built-in offline Kavach engine.
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      # Caps calls made with GEMINI_API_KEY so a public link cannot drain your quota.
+      - key: GEMINI_MAX_SERVER_CALLS_PER_HOUR
+        value: "200"
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "20"

@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -34,10 +35,11 @@ public class ScamAnalyzerService {
         }
 
         String rawText = request.textContent() == null ? "" : request.textContent().trim();
-        boolean hasImage = request.imageBase64() != null && !request.imageBase64().isBlank();
+        boolean hasImage = ImageInputValidator.hasImage(request.imageBase64());
         if (rawText.isBlank() && !hasImage) {
             throw new IllegalArgumentException("Provide a suspicious message, UPI link, QR payload, or screenshot.");
         }
+        String imageMimeType = hasImage ? ImageInputValidator.validate(request.imageBase64(), request.imageMimeType()) : null;
 
         var redaction = piiRedactorService.redact(rawText);
         String langLabel = mapLanguageLabel(request.language());
@@ -63,7 +65,7 @@ public class ScamAnalyzerService {
         Optional<JsonNode> geminiResult = geminiClientService.generateJson(
                 prompt,
                 request.imageBase64(),
-                request.imageMimeType(),
+                imageMimeType,
                 request.apiKey()
         );
 
@@ -104,9 +106,10 @@ public class ScamAnalyzerService {
             });
         }
 
+        int riskScore = Math.min(100, Math.max(0, json.path("riskScore").asInt(50)));
         return new ScamAnalyzeResponse(
-                json.path("riskLevel").asText("CAUTION"),
-                Math.min(100, Math.max(0, json.path("riskScore").asInt(50))),
+                normalizeRiskLevel(json.path("riskLevel").asText(""), riskScore),
+                riskScore,
                 json.path("scamCategory").asText("AI Fraud Assessment"),
                 json.path("headline").asText("Risk Assessment Complete"),
                 json.path("plainExplanation").asText("Please verify recipient details before paying."),
@@ -120,11 +123,22 @@ public class ScamAnalyzerService {
         );
     }
 
+    /** The UI only understands these three levels, so never pass through free-form model output. */
+    static String normalizeRiskLevel(String raw, int riskScore) {
+        String level = raw == null ? "" : raw.trim().toUpperCase(Locale.ROOT).replace(' ', '_').replace('-', '_');
+        return switch (level) {
+            case "HIGH_RISK", "HIGH", "CRITICAL" -> "HIGH_RISK";
+            case "CAUTION", "MEDIUM", "MODERATE" -> "CAUTION";
+            case "SAFE", "LOW", "LOW_RISK" -> "SAFE";
+            default -> riskScore >= 65 ? "HIGH_RISK" : (riskScore >= 35 ? "CAUTION" : "SAFE");
+        };
+    }
+
     private String mapLanguageLabel(String language) {
         if (language == null) {
             return "English";
         }
-        return switch (language.trim().toLowerCase()) {
+        return switch (language.trim().toLowerCase(Locale.ROOT)) {
             case "hi-en" -> "natural Hinglish (Roman script Hindi + English)";
             case "hi" -> "simple Hindi (Devanagari)";
             case "kn" -> "simple Kannada";

@@ -36,6 +36,10 @@ const SCAM_PRESETS = [
   },
 ];
 
+// Keep in step with kavach.limits.max-request-bytes (6 MB of base64 ≈ 4.5 MB of image).
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const ALLOWED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/heic', 'image/heif'];
+
 function readFileAsBase64(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -45,10 +49,19 @@ function readFileAsBase64(file) {
   });
 }
 
+function ConsentHint() {
+  return (
+    <div className="hint-text consent-hint">
+      Tick the DPDP consent box above to run the analysis.
+    </div>
+  );
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState('scam');
   const [language, setLanguage] = useState('hi-en');
-  const [dpdpConsent, setDpdpConsent] = useState(true);
+  // Consent must be an affirmative action under the DPDP Act, so it starts unticked.
+  const [dpdpConsent, setDpdpConsent] = useState(false);
   const [geminiApiKey, setGeminiApiKey] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [backendHealth, setBackendHealth] = useState(null);
@@ -173,11 +186,29 @@ export default function App() {
     setActiveTab('dispute');
   }
 
-  async function handleImagePick(event, setter) {
-    const file = event.target.files?.[0];
+  async function handleImagePick(event, setter, setError) {
+    const input = event.target;
+    const file = input.files?.[0];
     if (!file) return;
-    const dataUrl = await readFileAsBase64(file);
-    setter({ name: file.name, mimeType: file.type || 'image/png', dataUrl });
+    setError('');
+    if (file.type && !ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      setError('Please upload a PNG, JPEG, WEBP or HEIC screenshot.');
+      input.value = '';
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      setError('Screenshot is too large. Please upload an image under 4 MB.');
+      input.value = '';
+      return;
+    }
+    try {
+      const dataUrl = await readFileAsBase64(file);
+      setter({ name: file.name, mimeType: file.type || 'image/png', dataUrl });
+    } catch (err) {
+      setError(err.message);
+    }
+    // Reset so picking the same file again after "Remove" still fires onChange.
+    input.value = '';
   }
 
   function copyText(text, label) {
@@ -251,7 +282,8 @@ export default function App() {
               onChange={(e) => setGeminiApiKey(e.target.value)}
             />
             <span className="hint-text">
-              Key stays in memory for this session only; PII is redacted before API call.
+              Key stays in memory for this session only. Aadhaar, PAN, phone and account numbers in
+              text are masked before the AI call; uploaded screenshots are sent as-is.
             </span>
           </div>
         </section>
@@ -341,7 +373,7 @@ export default function App() {
                 <input
                   type="file"
                   accept="image/*"
-                  onChange={(e) => handleImagePick(e, setScamImage)}
+                  onChange={(e) => handleImagePick(e, setScamImage, setScamError)}
                 />
                 {scamImage && (
                   <div className="upload-pill">
@@ -355,7 +387,9 @@ export default function App() {
 
               {scamError && <div className="error-box">{scamError}</div>}
 
-              <button type="submit" className="primary-btn" disabled={scamLoading}>
+              {!dpdpConsent && <ConsentHint />}
+
+              <button type="submit" className="primary-btn" disabled={scamLoading || !dpdpConsent}>
                 {scamLoading ? 'Analyzing with Kavach AI...' : 'Run Kavach Trust Check'}
               </button>
             </form>
@@ -506,13 +540,23 @@ export default function App() {
                 <input
                   type="file"
                   accept="image/*"
-                  onChange={(e) => handleImagePick(e, setDisputeImage)}
+                  onChange={(e) => handleImagePick(e, setDisputeImage, setDisputeError)}
                 />
+                {disputeImage && (
+                  <div className="upload-pill">
+                    <span>Attached: {disputeImage.name}</span>
+                    <button type="button" onClick={() => setDisputeImage(null)}>
+                      Remove
+                    </button>
+                  </div>
+                )}
               </div>
 
               {disputeError && <div className="error-box">{disputeError}</div>}
 
-              <button type="submit" className="primary-btn" disabled={disputeLoading}>
+              {!dpdpConsent && <ConsentHint />}
+
+              <button type="submit" className="primary-btn" disabled={disputeLoading || !dpdpConsent}>
                 {disputeLoading ? 'Generating NPCI/RBI Action Plan...' : 'Build Guided Dispute Plan'}
               </button>
             </form>
@@ -579,6 +623,10 @@ export default function App() {
                 >
                   {submittingTicket ? 'Submitting...' : 'Submit Tracked Dispute Ticket'}
                 </button>
+                <p className="hint-text">
+                  Prototype: tickets are simulated and are not sent to Paytm, your bank, NPCI or 1930.
+                  To report real fraud, call 1930 or visit cybercrime.gov.in.
+                </p>
               </div>
             )}
 
