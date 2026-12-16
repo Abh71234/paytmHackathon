@@ -1,0 +1,16 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: paytm-kavach-ai
+  config:
+    import: optional:file:../.env[.properties],optional:file:.env[.properties]
+
+kavach:
+  gemini:
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_MODEL:gemini-2.5-flash}
+    endpoint: https://generativelanguage.googleapis.com/v1beta/models
+  cors:
+    allowed-origins: http://localhost:5173,http://127.0.0.1:5173
