@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Paytm Kavach AI — Dec 20 Case Study Deck</title>
+  <style>
+    @page {
+      size: 13.333in 7.5in;
+      margin: 0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      color: #0f172a;
+      background: #e2e8f0;
+    }
+    .slide {
+      width: 13.333in;
+      height: 7.5in;
+      background: #ffffff;
+      padding: 0.55in 0.7in;
+      page-break-after: always;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+    .slide:last-child { page-break-after: auto; }
+    .slide.cover {
+      background: linear-gradient(135deg, #001f5c 0%, #002970 55%, #0047b3 100%);
+      color: #ffffff;
+      justify-content: center;
+    }
+    .cover .eyebrow {
+      display: inline-block;
+      background: rgba(0, 186, 242, 0.2);
+      border: 1px solid rgba(0, 186, 242, 0.65);
+      color: #7dd3fc;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12pt;
+      font-weight: 700;
+      margin-bottom: 20px;
+    }
+    .cover h1 {
+      font-size: 40pt;
+      margin: 0 0 14px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .cover .cyan { color: #00baf2; }
+    .cover .subtitle {
+      font-size: 18pt;
+      color: #dbeafe;
+      max-width: 9.5in;
+      line-height: 1.4;
+      margin-bottom: 36px;
+    }
+    .cover-meta {
+      display: flex;
+      gap: 28px;
+      font-size: 12pt;
+      color: #cbd5e1;
+      border-top: 1px solid rgba(255, 255, 255, 0.2);
+      padding-top: 18px;
+    }
+    .slide-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid #e2e8f0;
+      padding-bottom: 12px;
+    }
+    .slide-top h2 {
+      margin: 0;
+      font-size: 22pt;
+      color: #002970;
+      font-weight: 800;
+    }
+    .tag {
+      background: #e0f2fe;
+      color: #002970;
+      font-weight: 700;
+      font-size: 10.5pt;
+      padding: 5px 12px;
+      border-radius: 999px;
+    }
+    .content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 18px;
+      padding: 16px 0;
+    }
+    .cols-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 22px;
+    }
+    .cols-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 18px;
+    }
+    .box {
+      border: 1px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 18px 20px;
+      background: #f8fafc;
+    }
+    .box.navy {
+      background: #002970;
+      color: #ffffff;
+      border-color: #002970;
+    }
+    .box.navy h3 { color: #00baf2; }
+    .box.cyan {
+      background: #f0f9ff;
+      border-color: #7dd3fc;
+    }
+    .box.danger {
+      background: #fef2f2;
+      border-color: #fecaca;
+    }
+    .box h3 {
+      margin: 0 0 10px;
+      font-size: 14pt;
+      color: #002970;
+    }
+    .box p, .box li {
+      font-size: 12pt;
+      line-height: 1.45;
+      margin: 0 0 6px;
+    }
+    .box ul { margin: 0; padding-left: 20px; }
+    .kpi {
+      font-size: 26pt;
+      font-weight: 800;
+      color: #002970;
+      margin-bottom: 4px;
+    }
+    .box.navy .kpi { color: #00baf2; }
+    .flow-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr 1fr;
+      gap: 14px;
+    }
+    .step-box {
+      border: 1.5px solid #00baf2;
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .step-num {
+      display: inline-block;
+      background: #002970;
+      color: #ffffff;
+      width: 26px;
+      height: 26px;
+      line-height: 26px;
+      text-align: center;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 11pt;
+      margin-bottom: 8px;
+    }
+    .step-box h4 {
+      margin: 0 0 6px;
+      font-size: 12.5pt;
+      color: #002970;
+    }
+    .step-box p {
+      margin: 0;
+      font-size: 11pt;
+      color: #334155;
+      line-height: 1.4;
+    }
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      font-size: 9.5pt;
+      color: #64748b;
+      border-top: 1px solid #e2e8f0;
+      padding-top: 8px;
+    }
+    code {
+      background: #e2e8f0;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 10.5pt;
+    }
+    .box.navy code {
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Slide 1 -->
+  <section class="slide cover">
+    <div>
+      <div class="eyebrow">Paytm Build for India AI Hackathon – Bengaluru | Theme 7: Cross-Cutting Plays</div>
+      <h1>Pay<span class="cyan">tm</span> Kavach AI</h1>
+      <div class="subtitle">
+        Making Trust a Visible Product Feature: An AI Pre-Payment Scam Shield &amp; Guided NPCI/RBI Dispute Co-pilot for Consumers and Merchants.
+      </div>
+      <div class="cover-meta">
+        <span><strong>Team:</strong> [Your Team Name]</span>
+        <span><strong>Members:</strong> [Member 1], [Member 2]</span>
+        <span><strong>Pitch Round:</strong> Dec 20, 2026</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 2 -->
+  <section class="slide">
+    <div class="slide-top">
+      <h2>Customer &amp; Problem: Trust Breaks at Two Moments</h2>
+      <span class="tag">Problem &amp; Evidence</span>
+    </div>
+    <div class="content">
+      <div class="cols-2">
+        <div class="box danger">
+          <h3>1. Consumer Anxiety &amp; Pre-Pay Blindness</h3>
+          <ul>
+            <li>Tier 2–4 users, seniors, and first-time UPI adopters struggle to spot <strong>"enter UPI PIN to receive refund"</strong> traps, fake KYC SMS, and malicious QR links.</li>
+            <li>Today, fraud checks run silently in the background—users have <strong>no plain-language shield</strong> before hitting Pay.</li>
+            <li>When unsure, they abandon payments or forward screenshots to family on WhatsApp.</li>
+          </ul>
+        </div>
+        <div class="box danger">
+          <h3>2. Merchant Forgery &amp; Post-Incident Friction</h3>
+          <ul>
+            <li>Small merchants rely on buyers showing phone screens when Soundbox/network lags, exposing them to <strong>edited fake Paytm screenshots</strong>.</li>
+            <li>After a stuck or fraudulent debit, users face confusing jargon and miss the <strong>1930 Cybercrime Golden Hour</strong> needed to place a bank lien.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="box cyan">
+        <p><strong>Core Insight:</strong> Fraud, scams, and grievance handling decide which BFSI app Indians trust. Turning silent risk detection into a transparent, vernacular AI shield builds lasting customer confidence.</p>
+      </div>
+    </div>
+    <div class="footer"><span>Paytm Kavach AI — Case Study</span><span>Slide 2 / 10</span></div>
+  </section>
+
+  <!-- Slide 3 -->
+  <section class="slide">
+    <div class="slide-top">
+      <h2>The Solution &amp; Why AI Is Core</h2>
+      <span class="tag">Product + AI Removal Test</span>
+    </div>
+    <div class="content">
+      <div class="cols-2">
+        <div class="box cyan">
+          <h3>Check Before You Pay (Scam Shield)</h3>
+          <ul>
+            <li>Paste or upload any suspicious SMS, WhatsApp text, URL, <code>upi://pay</code> QR payload, or payment screenshot.</li>
+            <li>Instant <strong>Red / Amber / Green Trust Card</strong> with risk score (0–100), extracted VPA/amount/payee, and next step.</li>
+            <li>Plain-language breakdown in <strong>English, Hinglish, हिंदी, and ಕನ್ನಡ</strong>.</li>
+          </ul>
+        </div>
+        <div class="box cyan">
+          <h3>Fix My Transaction (Guided Dispute Co-pilot)</h3>
+          <ul>
+            <li>Select a Passbook transaction or upload a receipt/description.</li>
+            <li>Auto-extracts <strong>UTR, Amount, VPA</strong> and classifies <strong>NPCI UDIR (T+1)</strong> vs. <strong>1930 Golden Hour Fraud</strong>.</li>
+            <li>Generates step-by-step RBI/NPCI checklist, copyable <strong>1930 Cybercrime Packet</strong>, and live tracked ticket.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="box navy">
+        <h3>Why AI Is Core (If AI Is Removed, the Product Stops Working)</h3>
+        <p>Static blocklists and rule-based FAQ trees cannot visually inspect forged payment screenshots, interpret unseen Hinglish/vernacular social-engineering phrasing, or extract structured UTR/VPA evidence from messy user descriptions and receipts.</p>
+      </div>
+    </div>
+    <div class="footer"><span>Paytm Kavach AI — Case Study</span><span>Slide 3 / 10</span></div>
+  </section>
+
+  <!-- Slide 4 -->
+  <section class="slide">
+    <div class="slide-top">
+      <h2>Functional Prototype Architecture (Built &amp; Running)</h2>
+      <span class="tag">Engineering Stack</span>
+    </div>
+    <div class="content">
+      <div class="cols-3">
+        <div class="box">
+          <h3>React + Vite Frontend</h3>
+          <ul>
+            <li>Paytm-themed dual-workflow UI (<code>localhost:5173</code>).</li>
+            <li>Language toggle: English, Hinglish, Hindi, Kannada.</li>
+            <li>DPDP Act consent bar + 1-click attack presets + image upload.</li>
+            <li>1-click escalation from Scam Shield to Dispute Co-pilot.</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>Spring Boot 3.4 Backend</h3>
+          <ul>
+            <li>Java 21 REST APIs (<code>localhost:8080</code>) with JUnit/MockMvc tests.</li>
+            <li><code>PiiRedactorService</code>: Masks Aadhaar, PAN, mobile numbers &amp; accounts locally before LLM inference.</li>
+            <li><code>DisputeService</code>: NPCI/RBI SLA classifier &amp; tracked ticket workflow.</li>
+          </ul>
+        </div>
+        <div class="box navy">
+          <h3>Hybrid AI Engine</h3>
+          <ul>
+            <li><strong>Live Mode:</strong> Gemini 2.5 Flash multimodal REST integration for screenshot forgery OCR &amp; vernacular reasoning.</li>
+            <li><strong>Resilient Fallback:</strong> Built-in <code>HeuristicScamEngine</code> parses <code>upi://pay</code> URIs &amp; scam NLP patterns offline with zero downtime.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="footer"><span>Paytm Kavach AI — Case Study</span><span>Slide 4 / 10</span></div>
+  </section>
+
+  <!-- Slide 5 -->
+  <section class="slide">
+    <div class="slide-top">
+      <h2>Live Functional Demo Walkthrough</h2>
+      <span class="tag">2-Minute Judge Demo</span>
+    </div>
+    <div class="content">
+      <div class="flow-row">
+        <div class="step-box">
+          <div class="step-num">1</div>
+          <h4>Scam Input + DPDP Masking</h4>
+          <p>Trigger <em>"OLX Refund QR Trap"</em> in Hinglish. Backend locally redacts the phone number before AI inspection.</p>
+        </div>
+        <div class="step-box">
+          <div class="step-num">2</div>
+          <h4>Plain-Language Verdict</h4>
+          <p>Kavach parses <code>upi://pay</code>, flags <strong>HIGH RISK (99/100)</strong>, and explains why entering PIN never credits money.</p>
+        </div>
+        <div class="step-box">
+          <div class="step-num">3</div>
+          <h4>1-Click Escalation</h4>
+          <p>Click <em>"Already Paid? Open Guided Dispute"</em> to carry extracted context directly into the NPCI/1930 co-pilot.</p>
+        </div>
+        <div class="step-box">
+          <div class="step-num">4</div>
+          <h4>1930 Packet &amp; Ticket</h4>
+          <p>Inspect technical <code>T+1</code> vs. 1930 Golden Hour SLA, copy pre-filled 1930 report, and submit live ticket <code>KAV-2026-XXXX</code>.</p>
+        </div>
+      </div>
+      <div class="box cyan">
+        <p><strong>Merchant Demo Angle:</strong> Switch scenario to <em>"Merchant Received Fake Payment Screenshot"</em> to show instant settlement-verification guidance before handing over goods.</p>
+      </div>
+    </div>
+    <div class="footer"><span>Paytm Kavach AI — Case Study</span><span>Slide 5 / 10</span></div>
+  </section>
+
+  <!-- Slide 6 -->
+  <section class="slide">
+    <div class="slide-top">
+      <h2>Market &amp; 12–24 Month Capture Estimate</h2>
+      <span class="tag">Sizing (Rough Estimates)</span>
+    </div>
+    <div class="content">
+      <div class="cols-3">
+        <div class="box">
+          <div class="kpi">~400M+</div>
+          <h3>Indian UPI Users</h3>
+          <p>Addressable consumer base navigating P2P/P2M payments, phishing links, and failed-transaction anxiety across Tier 1–4 India.</p>
+        </div>
+        <div class="box">
+          <div class="kpi">Tens of Ms</div>
+          <h3>QR &amp; Soundbox Merchants</h3>
+          <p>Micro and SMB merchants exposed to forged payment screenshots and settlement reconciliation confusion.</p>
+        </div>
+        <div class="box navy">
+          <div class="kpi">15–20%</div>
+          <h3>18-Month Target Adoption</h3>
+          <p>Monthly active engagement across Paytm's consumer + merchant base on pre-pay trust checks or dispute tracking.</p>
+        </div>
+      </div>
+      <div class="box">
+        <h3>Phased Capture Path</h3>
+        <p><strong>Months 1–6:</strong> Launch inside Paytm Help &amp; Pre-Pay Verify for top fraud corridors + Soundbox fake-screenshot guard &rarr; <strong>Months 6–18:</strong> Native QR scanner integration &amp; vernacular voice nudges driving repeat high-value UPI &amp; BFSI cross-sell.</p>
+      </div>
+    </div>
+    <div class="footer"><span>Paytm Kavach AI — Case Study</span><span>Slide 6 / 10</span></div>
+  </section>
+
+  <!-- Slide 7 -->
+  <section class="slide">
+    <div class="slide-top">
+      <h2>Why Paytm Wins (Right to Win)</h2>
+      <span class="tag">Competitive Moat</span>
+    </div>
+    <div class="content">
+      <div class="cols-2">
+        <div class="box cyan">
+          <h3>1. Unmatched Payment-Moment Surface Area</h3>
+          <ul>
+            <li>Paytm owns the exact trigger screens where trust decisions happen: <strong>QR Scanner, UPI Intent, Passbook, and Soundbox App</strong>.</li>
+            <li>Standalone cyber-safety apps fail because users won't switch apps mid-checkout—Kavach lives natively inside Paytm.</li>
+          </ul>
+        </div>
+        <div class="box cyan">
+          <h3>2. Two-Sided Telemetry &amp; Brand Flywheel</h3>
+          <ul>
+            <li>Combines Paytm's merchant trust graph, velocity risk flags, and settlement status with AI explainability.</li>
+            <li>Protects <strong>both sides of the counter</strong> (consumer + merchant), turning safety into a visible reason to prefer Paytm over rival UPI apps.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="footer"><span>Paytm Kavach AI — Case Study</span><span>Slide 7 / 10</span></div>
+  </section>
+
+  <!-- Slide 8 -->
+  <section class="slide">
+    <div class="slide-top">
+      <h2>Regulatory, Partner &amp; DPDP Act Route</h2>
+      <span class="tag">Compliance by Design</span>
+    </div>
+    <div class="content">
+      <div class="cols-2">
+        <div class="box">
+          <h3>Operating Within Current Licences</h3>
+          <ul>
+            <li>Runs strictly as an <strong>assistive trust, risk-explanation, and grievance-routing UX</strong> inside Paytm's existing NPCI TPAP / Payment Aggregator setup.</li>
+            <li>No new NBFC, banking, or advisory licence required.</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>NPCI, RBI &amp; 1930 Alignment</h3>
+          <ul>
+            <li><strong>Technical Declines:</strong> Maps to NPCI UDIR <code>T+1</code> auto-reversal SLAs and 30-day RBI CMS Ombudsman escalation.</li>
+            <li><strong>Fraud / Scams:</strong> Prioritizes RBI Golden Hour reporting and pre-fills structured packets for <strong>1930 / NCRP</strong>.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="box navy">
+        <h3>DPDP Act Privacy Architecture (Implemented in Prototype)</h3>
+        <p>Explicit opt-in consent before analysis + local regex/entity redaction of Aadhaar, PAN, mobile numbers, and bank accounts <strong>prior to external LLM calls</strong>, ensuring data minimization and zero PII leakage.</p>
+      </div>
+    </div>
+    <div class="footer"><span>Paytm Kavach AI — Case Study</span><span>Slide 8 / 10</span></div>
+  </section>
+
+  <!-- Slide 9 -->
+  <section class="slide">
+    <div class="slide-top">
+      <h2>Business Case &amp; Key Risk Mitigations</h2>
+      <span class="tag">Economics &amp; Guardrails</span>
+    </div>
+    <div class="content">
+      <div class="cols-2">
+        <div class="box cyan">
+          <h3>Business Case</h3>
+          <ul>
+            <li><strong>Retention &amp; GTV Uplift:</strong> Users who feel protected transact more confidently on high-ticket P2M/P2P and adopt Credit/Insurance.</li>
+            <li><strong>Support Deflection:</strong> Self-serve AI triage cuts repetitive L1 failed-transaction &amp; dispute support tickets.</li>
+            <li><strong>Low Inference Cost:</strong> Tiered hybrid routing—fast local heuristics filter obvious patterns; multimodal LLM runs only on complex/image cases.</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>Key Risks &amp; Mitigations</h3>
+          <ul>
+            <li><strong>False-positive checkout friction:</strong> Soft amber verification tips for edge cases; hard red warnings only for high-confidence traps (&lt;1% checkout drop guardrail).</li>
+            <li><strong>Adversarial scammer drift:</strong> Weekly feedback loop from 1930/support reports to update prompts and rules.</li>
+            <li><strong>Model latency / downtime:</strong> Instant deterministic fallback guarantees sub-100ms protection.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="footer"><span>Paytm Kavach AI — Case Study</span><span>Slide 9 / 10</span></div>
+  </section>
+
+  <!-- Slide 10 -->
+  <section class="slide">
+    <div class="slide-top">
+      <h2>30–60 Day Pilot Plan, Metrics &amp; Resource Ask</h2>
+      <span class="tag">Smallest Test</span>
+    </div>
+    <div class="content">
+      <div class="cols-2">
+        <div class="box navy">
+          <h3>Pilot Scope &amp; Prove-or-Kill Metric</h3>
+          <ul>
+            <li><strong>45-Day Controlled Rollout:</strong> 50,000–100,000 consumers in 2–3 high-fraud corridors + 10,000 Soundbox merchants.</li>
+            <li><strong>Single Prove-or-Kill Metric:</strong> End-to-end resolution &amp; trust retention (% resolved without human escalation or churn, with false-positive checkout drop &lt; 1%).</li>
+            <li><strong>Success Targets:</strong> <strong>&ge;35% faster</strong> dispute filing/resolution &amp; <strong>&ge;25% higher</strong> 30-day transaction retention vs. control.</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>What We Need to Launch Pilot</h3>
+          <ul>
+            <li><strong>Team:</strong> 1 PM, 2 Full-Stack/AI Engineers, 1 Fraud/Risk Analyst, 1 Legal/Compliance Reviewer.</li>
+            <li><strong>Budget:</strong> ~&#8377;3–5 Lakhs for 60-day pilot multimodal LLM inference &amp; A/B telemetry.</li>
+            <li><strong>Data &amp; Integration:</strong> Anonymized historical scam samples, NPCI UDIR reason-code mapping, merchant trust flags, and Support/1930 API hooks.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="footer"><span>Paytm Kavach AI — Case Study</span><span>Slide 10 / 10</span></div>
+  </section>
+
+</body>
+</html>
