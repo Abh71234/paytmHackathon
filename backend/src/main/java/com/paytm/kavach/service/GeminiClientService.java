@@ -28,17 +28,23 @@ public class GeminiClientService {
     private final String configuredApiKey;
     private final String model;
     private final String endpoint;
+    private final int maxServerCallsPerHour;
+    private final Object serverQuotaLock = new Object();
+    private long serverQuotaWindowStart = System.currentTimeMillis();
+    private int serverCallsInWindow;
 
     public GeminiClientService(
             ObjectMapper objectMapper,
             @Value("${kavach.gemini.api-key:}") String configuredApiKey,
-            @Value("${kavach.gemini.model:gemini-2.5-flash}") String model,
-            @Value("${kavach.gemini.endpoint:https://generativelanguage.googleapis.com/v1beta/models}") String endpoint
+            @Value("${kavach.gemini.model:gemini-3.5-flash}") String model,
+            @Value("${kavach.gemini.endpoint:https://generativelanguage.googleapis.com/v1beta/models}") String endpoint,
+            @Value("${kavach.gemini.max-server-calls-per-hour:200}") int maxServerCallsPerHour
     ) {
         this.objectMapper = objectMapper;
         this.configuredApiKey = configuredApiKey == null ? "" : configuredApiKey.trim();
         this.model = model;
         this.endpoint = endpoint;
+        this.maxServerCallsPerHour = maxServerCallsPerHour;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
@@ -54,11 +60,14 @@ public class GeminiClientService {
             String imageMimeType,
             String overrideApiKey
     ) {
-        String effectiveKey = (overrideApiKey != null && !overrideApiKey.isBlank())
-                ? overrideApiKey.trim()
-                : configuredApiKey;
+        boolean usingUserKey = overrideApiKey != null && !overrideApiKey.isBlank();
+        String effectiveKey = usingUserKey ? overrideApiKey.trim() : configuredApiKey;
 
         if (effectiveKey.isBlank()) {
+            return Optional.empty();
+        }
+        if (!usingUserKey && !tryConsumeServerQuota()) {
+            log.warn("Server Gemini quota of {} calls/hour reached, using local Kavach engine", maxServerCallsPerHour);
             return Optional.empty();
         }
 
@@ -86,11 +95,13 @@ public class GeminiClientService {
                     "responseMimeType", "application/json"
             ));
 
-            String url = endpoint + "/" + model + ":generateContent?key=" + effectiveKey;
+            // The key goes in a header, not the URL, so it never ends up in access or proxy logs.
+            String url = endpoint + "/" + model + ":generateContent";
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(url))
                     .timeout(Duration.ofSeconds(25))
                     .header("Content-Type", "application/json")
+                    .header("x-goog-api-key", effectiveKey)
                     .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
                     .build();
 
@@ -109,8 +120,23 @@ public class GeminiClientService {
             String rawJson = stripCodeFences(textNode.asText());
             return Optional.of(objectMapper.readTree(rawJson));
         } catch (Exception ex) {
-            log.warn("Gemini call failed ({}), falling back to local Kavach engine", ex.getMessage());
+            log.warn("Gemini call failed ({}), falling back to local Kavach engine", ex.getClass().getSimpleName());
             return Optional.empty();
+        }
+    }
+
+    private boolean tryConsumeServerQuota() {
+        synchronized (serverQuotaLock) {
+            long now = System.currentTimeMillis();
+            if (now - serverQuotaWindowStart >= Duration.ofHours(1).toMillis()) {
+                serverQuotaWindowStart = now;
+                serverCallsInWindow = 0;
+            }
+            if (serverCallsInWindow >= maxServerCallsPerHour) {
+                return false;
+            }
+            serverCallsInWindow++;
+            return true;
         }
     }
 

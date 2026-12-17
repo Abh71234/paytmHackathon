@@ -6,8 +6,8 @@
 ---
 
 ### 1. Team and Theme
-- **Team Name:** `[Your Team Name]`
-- **Members:** `[Member 1 – Role]`, `[Member 2 – Role]`
+- **Team Name:** Kavach
+- **Members:** Abhishek Agarwal, Manish Singh
 - **Theme:** `7. Cross-Cutting Plays` *(Prompt: Trust as a product feature)*
 
 ### 2. Customer and Problem
@@ -35,7 +35,7 @@
 - **Within existing norms:** Operates as an assistive UX, education, and grievance-routing layer under Paytm's existing **NPCI TPAP / Payment Aggregator** operations—no new banking or lending licence required.
 - **Compliance built in:**
   - **NPCI UDIR & RBI Norms:** Maps technical declines to `T+1` auto-reversal SLAs and Ombudsman escalation paths, and routes fraud to immediate bank lien / **1930 National Cybercrime Helpline** reporting during the Golden Hour.
-  - **DPDP Act Privacy Shield:** Enforces explicit user consent before analysis and locally redacts sensitive PII (Aadhaar, PAN, mobile numbers, account numbers) before LLM inference.
+  - **DPDP Act Privacy Shield:** Enforces explicit user consent before analysis and locally redacts sensitive PII in text (Aadhaar, PAN, mobile numbers, account numbers) before LLM inference.
 - **Open question:** Calibrating risk warning thresholds so genuine merchant checkouts remain frictionless (<1% false-positive abandonment).
 
 ### 7. First Pilot (30–60 Days)

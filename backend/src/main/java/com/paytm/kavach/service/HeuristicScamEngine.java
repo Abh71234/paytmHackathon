@@ -45,13 +45,12 @@ public class HeuristicScamEngine {
         extractEntities(text, entities);
 
         if (lower.contains("upi://pay")) {
-            score = Math.max(score, analyzeUpiUri(text, entities, redFlags));
-            if (!redFlags.isEmpty()) {
-                category = "Suspicious UPI Collect / QR Payload";
-            }
+            UpiFindings upi = analyzeUpiUri(text, entities, redFlags);
+            score = Math.max(score, upi.score());
+            category = upi.suspicious() ? "Suspicious UPI Collect / QR Payload" : "Standard UPI Payment Request";
         }
 
-        if (containsAny(lower, "enter upi pin", "pin daalo", "pin enter", "to receive", "paise pane", "claim refund", "cashback receive", "scan to receive")) {
+        if (containsAny(lower, "enter upi pin", "pin daalo", "pin enter", "pin to receive", "approve to receive", "paise pane", "claim refund", "cashback receive", "scan to receive")) {
             score += 55;
             category = "UPI PIN / Collect Request Trap";
             redFlags.add("Claims you need to enter UPI PIN or approve a request to RECEIVE money (UPI PIN is only ever needed to SEND money).");
@@ -59,7 +58,7 @@ public class HeuristicScamEngine {
 
         if (containsAny(lower, "kyc", "account block", "account suspended", "pan update", "sim block", "electricity disconnect", "bijli", "customs", "digital arrest", "trai", "police case")) {
             score += 48;
-            if (category.equals("No Immediate Fraud Signal")) {
+            if (isUnclassified(category)) {
                 category = "Urgency & Impersonation Phishing";
             }
             redFlags.add("Uses artificial urgency or fear (KYC block, utility cut-off, or authority impersonation) to force quick action.");
@@ -73,7 +72,7 @@ public class HeuristicScamEngine {
 
         if (containsAny(lower, "bit.ly", "tinyurl", "rb.gy", "cutt.ly", ".xyz", ".top", ".click", "paytm-kyc", "paytmrefund", "paytm-help")) {
             score += 40;
-            if (category.equals("No Immediate Fraud Signal")) {
+            if (isUnclassified(category)) {
                 category = "Lookalike / Shortened Phishing Link";
             }
             redFlags.add("Contains shortened or lookalike domain outside official paytm.com / paytm.in infrastructure.");
@@ -96,13 +95,14 @@ public class HeuristicScamEngine {
             redFlags.add("Image uploaded without a live Gemini API key configured. Enable Gemini API key in Settings for full pixel/OCR verification of fake Paytm screenshots, or paste the QR/SMS text.");
         }
 
-        if (redFlags.isEmpty() && entities.containsKey("vpa")) {
+        if (isUnclassified(category) && entities.containsKey("vpa")) {
             String vpa = entities.get("vpa").toLowerCase(Locale.ROOT);
-            if (containsAny(vpa, "refund", "cashback", "kyc", "helpline", "support", "customercare")) {
+            // VPA handles run words together (e.g. "refunddesk99"), so match substrings here.
+            if (containsSubstring(vpa, "refund", "cashback", "kyc", "helpline", "support", "customercare")) {
                 score += 45;
                 category = "Impersonation UPI Handle";
                 redFlags.add("UPI handle (" + entities.get("vpa") + ") impersonates customer support/refunds. Official refunds never arrive via manual support VPAs.");
-            } else {
+            } else if (redFlags.isEmpty()) {
                 redFlags.add("No known phishing keywords or lookalike URLs detected in text. Still verify payee name before entering UPI PIN.");
             }
         } else if (redFlags.isEmpty()) {
@@ -132,8 +132,11 @@ public class HeuristicScamEngine {
         );
     }
 
-    private int analyzeUpiUri(String text, Map<String, String> entities, List<String> redFlags) {
+    private record UpiFindings(int score, boolean suspicious) {}
+
+    private UpiFindings analyzeUpiUri(String text, Map<String, String> entities, List<String> redFlags) {
         int score = 15;
+        boolean suspicious = false;
         Matcher m = URL_PATTERN.matcher(text);
         while (m.find()) {
             String candidate = m.group(1);
@@ -165,10 +168,12 @@ public class HeuristicScamEngine {
                 String pn = entities.getOrDefault("payeeName", "").toLowerCase(Locale.ROOT);
                 if (containsAny(note, "refund", "cashback", "prize", "kyc", "receive")) {
                     score += 55;
+                    suspicious = true;
                     redFlags.add("UPI payment URI carries a misleading note ('" + entities.get("note") + "')—scanning it DEBITS your account instead of crediting money.");
                 }
                 if (containsAny(pn, "support", "helpline", "paytm kyc", "customer care")) {
                     score += 40;
+                    suspicious = true;
                     redFlags.add("Payee name ('" + entities.get("payeeName") + "') impersonates official support.");
                 }
                 if (entities.containsKey("amount")) {
@@ -177,10 +182,11 @@ public class HeuristicScamEngine {
                 }
             } catch (IllegalArgumentException ignored) {
                 score += 25;
+                suspicious = true;
                 redFlags.add("Malformed UPI URI structure detected.");
             }
         }
-        return score;
+        return new UpiFindings(score, suspicious);
     }
 
     private void extractEntities(String text, Map<String, String> entities) {
@@ -280,13 +286,21 @@ public class HeuristicScamEngine {
         };
     }
 
-    private boolean containsAny(String haystack, String... needles) {
+    private boolean containsAny(String haystack, String... keywords) {
+        return KeywordMatcher.containsAny(haystack, keywords);
+    }
+
+    private boolean containsSubstring(String haystack, String... needles) {
         for (String needle : needles) {
             if (haystack.contains(needle)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private boolean isUnclassified(String category) {
+        return category.equals("No Immediate Fraud Signal") || category.equals("Standard UPI Payment Request");
     }
 
     private String normalizeLang(String language) {

@@ -1,5 +1,9 @@
 server:
-  port: 8080
+  # Render (and most PaaS hosts) inject PORT; fall back to 8080 locally.
+  port: ${PORT:8080}
+  compression:
+    enabled: true
+  shutdown: graceful
 
 spring:
   application:
@@ -10,7 +14,19 @@ spring:
 kavach:
   gemini:
     api-key: ${GEMINI_API_KEY:}
-    model: ${GEMINI_MODEL:gemini-2.5-flash}
+    model: ${GEMINI_MODEL:gemini-3.5-flash}
     endpoint: https://generativelanguage.googleapis.com/v1beta/models
+    # Hard cap on calls made with the server's own key, so a public deployment
+    # cannot drain the Gemini quota. Calls past the cap use the local engine.
+    max-server-calls-per-hour: ${GEMINI_MAX_SERVER_CALLS_PER_HOUR:200}
   cors:
-    allowed-origins: http://localhost:5173,http://127.0.0.1:5173
+    # Only needed when the frontend is served from a different origin.
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+  limits:
+    # Largest accepted request body (base64 screenshots included).
+    max-request-bytes: ${MAX_REQUEST_BYTES:6291456}
+  rate-limit:
+    # Per-client limit on the AI analysis endpoints.
+    requests-per-minute: ${RATE_LIMIT_PER_MINUTE:20}
+  tickets:
+    max-stored: 500
