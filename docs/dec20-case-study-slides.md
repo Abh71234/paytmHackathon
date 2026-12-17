@@ -7,7 +7,7 @@
 
 ## Slide 1: Title — Paytm Kavach AI
 - **Tagline:** Making Trust a Visible, Everyday Product Feature Across Paytm
-- **Team:** `[Your Team Name]` — `[Member Names & Roles]`
+- **Team:** Kavach — Abhishek Agarwal, Manish Singh
 - **Core Idea:** Embedded AI Pre-Payment Scam Shield + Guided NPCI/RBI & 1930 Dispute Co-pilot
 
 ---
@@ -33,19 +33,22 @@
 ---
 
 ## Slide 4: Functional Prototype Architecture (Live Demo Ready)
-- **Backend:** Spring Boot 3.4 (Java 21) REST API (`http://localhost:8080`)
-  - `PiiRedactorService`: Locally masks Aadhaar, PAN, Indian mobile numbers, and account numbers **before** LLM calls (DPDP Act data minimization).
-  - `ScamAnalyzerService` + `GeminiClientService`: Live multimodal Gemini (`gemini-2.5-flash`) analysis with deterministic `HeuristicScamEngine` offline fallback.
+- **Deployment:** Single Docker service on Render — React UI and Spring Boot API served from one URL (local dev: `localhost:5173` + `localhost:8080`).
+- **Backend:** Spring Boot 3.4 (Java 21) REST API with 26 JUnit/MockMvc tests
+  - `PiiRedactorService`: Locally masks Aadhaar, PAN, Indian mobile numbers, and account numbers in text **before** LLM calls (DPDP Act data minimization), while keeping UPI UTRs usable.
+  - `ScamAnalyzerService` + `GeminiClientService`: Live multimodal Gemini (`gemini-3.5-flash`) analysis with deterministic `HeuristicScamEngine` offline fallback.
   - `DisputeService`: NPCI UDIR / RBI TAT / 1930 classifier, evidence extractor, and ticket tracker.
-- **Frontend:** React + Vite (`http://localhost:5173`)
-  - 4-language switcher, DPDP consent toggle, 1-click scam presets, screenshot upload, 1-click scam-to-dispute escalation, and live ticket timeline.
+  - Guardrails: per-user rate limits, an hourly cap on Gemini calls, upload size and image-type checks.
+- **Frontend:** React + Vite
+  - 4-language switcher, opt-in DPDP consent (off until the user ticks it), 1-click scam presets, screenshot upload, 1-click scam-to-dispute escalation, and live ticket timeline.
 
 ---
 
 ## Slide 5: Live Demo Walkthrough (2-Minute Pitch Flow)
-1. **Pre-Pay Check:** Click **"OLX Refund QR Trap"** in Hinglish -> Kavach masks the phone number locally (`DPDP Privacy Shield: 1 token masked`), parses `upi://pay`, flags `HIGH RISK (99/100)`, and warns *"paise receive karne ke liye PIN nahi daalna padta."*
+1. **Pre-Pay Check:** Tick the DPDP consent box, then click **"OLX Refund QR Trap"** in Hinglish -> Kavach masks the phone number locally (`DPDP Privacy Shield: 1 token masked`), parses `upi://pay`, flags `HIGH RISK (99/100)`, and warns *"paise RECEIVE karne ke liye kabhi UPI PIN ya QR scan nahi karna padta."*
 2. **Escalation:** Click **"Already Paid? Open Guided Dispute & 1930 Flow"** -> switches to Tab 2.
-3. **Guided Resolution:** Select a scenario (e.g., *Debited not received* -> `NPCI UDIR T+1` vs *OLX Collect Scam* -> `1930 Golden Hour`), copy the pre-filled **1930 Cybercrime Packet**, and submit a live tracked ticket (`KAV-2026-XXXX`).
+3. **Guided Resolution:** Select a scenario (e.g., *Debited not received* -> `NPCI UDIR T+1` vs *OLX Collect Scam* -> `1930 Golden Hour`), copy the pre-filled **1930 Cybercrime Packet**, and submit a tracked ticket (`KAV-2026-XXXX`; simulated in the prototype).
+4. **Merchant Angle:** Select *"Merchant Received Fake Payment Screenshot"* -> `MERCHANT_FAKE_SCREENSHOT` with settlement-ledger verification steps before handing over goods.
 
 ---
 
@@ -70,18 +73,18 @@
 - **Regulatory Alignment:**
   - **NPCI UDIR & RBI Failed-Txn TAT:** Clear `T+1` auto-reversal guidance (`₹100/day` penalty awareness) & 30-day RBI CMS Ombudsman routing.
   - **RBI Fraud Liability & 1930:** Prioritizes Golden Hour reporting and pre-fills NCRP / 1930 summaries.
-  - **DPDP Act Compliance:** Explicit granular consent toggle + local PII redaction prior to external inference; ephemeral processing.
+  - **DPDP Act Compliance:** Opt-in consent (unticked by default) + local PII redaction of text prior to external inference; ephemeral processing.
 
 ---
 
 ## Slide 9: Business Case, Key Risks & Mitigations
 - **Business Case (Unit Economics):**
   - **Revenue/Retention Upside:** Retained transacting users + higher confidence on high-ticket UPI/merchant payments + reduced L1 support ticket handling cost via self-serve AI resolution.
-  - **Cost Control:** Hybrid architecture—fast local rules/heuristics handle obvious patterns at near-zero cost; multimodal LLM is invoked only for ambiguous/image/complex vernacular inputs.
+  - **Cost Control:** Hybrid architecture—fast local rules/heuristics handle obvious patterns at near-zero cost; multimodal LLM is invoked only for ambiguous/image/complex vernacular inputs, with per-user rate limits and an hourly model-call cap.
 - **Key Risks & Mitigations:**
   1. *False-positive checkout friction* → Soft amber education nudges for uncertain cases; hard red warnings reserved for high-confidence traps (<1% drop guardrail).
   2. *Adversarial scammer phrasing* → Weekly feedback loop from 1930/support tickets into prompt & heuristic updates.
-  3. *LLM latency / outage* → Instant deterministic fallback engine (`HeuristicScamEngine`) guarantees 100% uptime.
+  3. *LLM latency / outage* → Instant deterministic fallback engine (`HeuristicScamEngine`) keeps protection running when the model is slow, rate-limited or down.
 
 ---
 

@@ -209,8 +209,8 @@
         Making Trust a Visible Product Feature: An AI Pre-Payment Scam Shield &amp; Guided NPCI/RBI Dispute Co-pilot for Consumers and Merchants.
       </div>
       <div class="cover-meta">
-        <span><strong>Team:</strong> [Your Team Name]</span>
-        <span><strong>Members:</strong> [Member 1], [Member 2]</span>
+        <span><strong>Team:</strong> Kavach</span>
+        <span><strong>Members:</strong> Abhishek Agarwal, Manish Singh</span>
         <span><strong>Pitch Round:</strong> Dec 20, 2026</span>
       </div>
     </div>
@@ -291,24 +291,25 @@
         <div class="box">
           <h3>React + Vite Frontend</h3>
           <ul>
-            <li>Paytm-themed dual-workflow UI (<code>localhost:5173</code>).</li>
+            <li>Paytm-themed dual-workflow UI, served with the API as one Docker service on Render.</li>
             <li>Language toggle: English, Hinglish, Hindi, Kannada.</li>
-            <li>DPDP Act consent bar + 1-click attack presets + image upload.</li>
+            <li>Opt-in DPDP consent (off by default) + 1-click attack presets + image upload.</li>
             <li>1-click escalation from Scam Shield to Dispute Co-pilot.</li>
           </ul>
         </div>
         <div class="box">
           <h3>Spring Boot 3.4 Backend</h3>
           <ul>
-            <li>Java 21 REST APIs (<code>localhost:8080</code>) with JUnit/MockMvc tests.</li>
-            <li><code>PiiRedactorService</code>: Masks Aadhaar, PAN, mobile numbers &amp; accounts locally before LLM inference.</li>
+            <li>Java 21 REST APIs with 26 JUnit/MockMvc tests.</li>
+            <li><code>PiiRedactorService</code>: Masks Aadhaar, PAN, mobile numbers &amp; accounts in text locally before LLM inference.</li>
             <li><code>DisputeService</code>: NPCI/RBI SLA classifier &amp; tracked ticket workflow.</li>
+            <li>Guardrails: rate limits, hourly AI-call cap, upload size &amp; type checks.</li>
           </ul>
         </div>
         <div class="box navy">
           <h3>Hybrid AI Engine</h3>
           <ul>
-            <li><strong>Live Mode:</strong> Gemini 2.5 Flash multimodal REST integration for screenshot forgery OCR &amp; vernacular reasoning.</li>
+            <li><strong>Live Mode:</strong> Gemini 3.5 Flash multimodal REST integration for screenshot forgery OCR &amp; vernacular reasoning.</li>
             <li><strong>Resilient Fallback:</strong> Built-in <code>HeuristicScamEngine</code> parses <code>upi://pay</code> URIs &amp; scam NLP patterns offline with zero downtime.</li>
           </ul>
         </div>
@@ -328,7 +329,7 @@
         <div class="step-box">
           <div class="step-num">1</div>
           <h4>Scam Input + DPDP Masking</h4>
-          <p>Trigger <em>"OLX Refund QR Trap"</em> in Hinglish. Backend locally redacts the phone number before AI inspection.</p>
+          <p>Tick DPDP consent, trigger <em>"OLX Refund QR Trap"</em> in Hinglish. Backend locally redacts the phone number before AI inspection.</p>
         </div>
         <div class="step-box">
           <div class="step-num">2</div>
@@ -343,11 +344,11 @@
         <div class="step-box">
           <div class="step-num">4</div>
           <h4>1930 Packet &amp; Ticket</h4>
-          <p>Inspect technical <code>T+1</code> vs. 1930 Golden Hour SLA, copy pre-filled 1930 report, and submit live ticket <code>KAV-2026-XXXX</code>.</p>
+          <p>Inspect technical <code>T+1</code> vs. 1930 Golden Hour SLA, copy pre-filled 1930 report, and submit a tracked ticket <code>KAV-2026-XXXX</code> (simulated).</p>
         </div>
       </div>
       <div class="box cyan">
-        <p><strong>Merchant Demo Angle:</strong> Switch scenario to <em>"Merchant Received Fake Payment Screenshot"</em> to show instant settlement-verification guidance before handing over goods.</p>
+        <p><strong>Merchant Demo Angle:</strong> Switch scenario to <em>"Merchant Received Fake Payment Screenshot"</em> &rarr; classified as <code>MERCHANT_FAKE_SCREENSHOT</code> with settlement-verification steps before handing over goods.</p>
       </div>
     </div>
     <div class="footer"><span>Paytm Kavach AI — Case Study</span><span>Slide 5 / 10</span></div>
@@ -437,7 +438,7 @@
       </div>
       <div class="box navy">
         <h3>DPDP Act Privacy Architecture (Implemented in Prototype)</h3>
-        <p>Explicit opt-in consent before analysis + local regex/entity redaction of Aadhaar, PAN, mobile numbers, and bank accounts <strong>prior to external LLM calls</strong>, ensuring data minimization and zero PII leakage.</p>
+        <p>Opt-in consent (unticked by default) before analysis + local redaction of Aadhaar, PAN, mobile numbers, and bank accounts in text <strong>prior to external LLM calls</strong>, for data minimization. Screenshots go to the model only when the user uploads one.</p>
       </div>
     </div>
     <div class="footer"><span>Paytm Kavach AI — Case Study</span><span>Slide 8 / 10</span></div>
@@ -456,7 +457,7 @@
           <ul>
             <li><strong>Retention &amp; GTV Uplift:</strong> Users who feel protected transact more confidently on high-ticket P2M/P2P and adopt Credit/Insurance.</li>
             <li><strong>Support Deflection:</strong> Self-serve AI triage cuts repetitive L1 failed-transaction &amp; dispute support tickets.</li>
-            <li><strong>Low Inference Cost:</strong> Tiered hybrid routing—fast local heuristics filter obvious patterns; multimodal LLM runs only on complex/image cases.</li>
+            <li><strong>Low Inference Cost:</strong> Tiered hybrid routing—fast local heuristics filter obvious patterns; multimodal LLM runs only on complex/image cases, with per-user rate limits and an hourly model-call cap.</li>
           </ul>
         </div>
         <div class="box">
@@ -464,7 +465,7 @@
           <ul>
             <li><strong>False-positive checkout friction:</strong> Soft amber verification tips for edge cases; hard red warnings only for high-confidence traps (&lt;1% checkout drop guardrail).</li>
             <li><strong>Adversarial scammer drift:</strong> Weekly feedback loop from 1930/support reports to update prompts and rules.</li>
-            <li><strong>Model latency / downtime:</strong> Instant deterministic fallback guarantees sub-100ms protection.</li>
+            <li><strong>Model latency / downtime:</strong> Instant deterministic fallback keeps protection running when the model is slow, rate-limited or down.</li>
           </ul>
         </div>
       </div>

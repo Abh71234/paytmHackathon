@@ -13,7 +13,7 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
-        value: gemini-2.5-flash
+        value: gemini-3.5-flash
       # Caps calls made with GEMINI_API_KEY so a public link cannot drain your quota.
       - key: GEMINI_MAX_SERVER_CALLS_PER_HOUR
         value: "200"

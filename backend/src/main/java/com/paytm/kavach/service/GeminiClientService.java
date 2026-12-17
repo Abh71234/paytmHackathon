@@ -36,7 +36,7 @@ public class GeminiClientService {
     public GeminiClientService(
             ObjectMapper objectMapper,
             @Value("${kavach.gemini.api-key:}") String configuredApiKey,
-            @Value("${kavach.gemini.model:gemini-2.5-flash}") String model,
+            @Value("${kavach.gemini.model:gemini-3.5-flash}") String model,
             @Value("${kavach.gemini.endpoint:https://generativelanguage.googleapis.com/v1beta/models}") String endpoint,
             @Value("${kavach.gemini.max-server-calls-per-hour:200}") int maxServerCallsPerHour
     ) {

@@ -12,7 +12,7 @@ Prototype for **Paytm Build for India AI Hackathon – Bengaluru** (Theme 7: *Cr
 Add your Gemini API key to `.env` at the project root:
 ```dotenv
 GEMINI_API_KEY=your-gemini-api-key-here
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash
 ```
 *(Spring Boot automatically loads `../.env` on startup. If left blank, the built-in offline Kavach engine is used.)*
 
@@ -60,7 +60,7 @@ Notes for the free plan:
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `GEMINI_API_KEY` | empty | Server Gemini key; empty means local engine only |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model |
+| `GEMINI_MODEL` | `gemini-3.5-flash` | Gemini model |
 | `GEMINI_MAX_SERVER_CALLS_PER_HOUR` | `200` | Cap on calls made with the server key (protects your quota) |
 | `RATE_LIMIT_PER_MINUTE` | `20` | Per-client limit on the two `/analyze` endpoints |
 | `MAX_REQUEST_BYTES` | `6291456` | Largest accepted request body (screenshots are sent as base64) |

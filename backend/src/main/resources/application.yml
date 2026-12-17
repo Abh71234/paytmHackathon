@@ -14,7 +14,7 @@ spring:
 kavach:
   gemini:
     api-key: ${GEMINI_API_KEY:}
-    model: ${GEMINI_MODEL:gemini-2.5-flash}
+    model: ${GEMINI_MODEL:gemini-3.5-flash}
     endpoint: https://generativelanguage.googleapis.com/v1beta/models
     # Hard cap on calls made with the server's own key, so a public deployment
     # cannot drain the Gemini quota. Calls past the cap use the local engine.
