@@ -420,6 +420,64 @@ function content(section, kicker, title, dark = false) {
   }
   s.addNotes("Why Paytm? It owns the anxious moments: the QR scan, the pay screen, the passbook and the Soundbox. It serves both sides of the counter. It has the data our tools need, from fraud reports to verified merchant names and the settlement ledger. And it has the brand and the bank partners to make this the default.");
 
+  // ===== Inside the Paytm app: touchpoints =====
+  s = content("Go-to-market", "INSIDE THE PAYTM APP · TOUCHPOINTS", "Five places Kavach shows up in Paytm");
+  const tps = [
+    ["Scan & Pay", "Red / amber / green banner before the PIN screen; “Don't pay” becomes the main button", "Rules only", C.text2],
+    ["Collect requests", "“Approving this SENDS ₹9,500 from your account” on the approve screen", "Rules only", C.text2],
+    ["Share a message", "Share an SMS, WhatsApp text or screenshot to “Paytm Kavach”; verdict in 4 languages", "Gemini agent", C.accent1],
+    ["Passbook", "“Report a problem” on every transaction: details pre-filled, right route, 1930 in one tap", "Rules + AI for free text", C.accent1],
+    ["Paytm for Business", "“Verify a payment”: checks the settlement ledger before goods leave the shop", "Rules + AI for screenshots", C.accent1],
+  ];
+  for (let i = 0; i < tps.length; i++) {
+    const [name, what, ai, aiColor] = tps[i];
+    const y = 1.42 + i * 0.68;
+    card(s, 0.5, y, 9.0, 0.58);
+    s.addShape(pres.shapes.OVAL, { x: 0.65, y: y + 0.1, w: 0.38, h: 0.38, fill: { color: C.text2 }, line: { type: "none" }, objectName: nm("num") });
+    text(s, String(i + 1), { x: 0.65, y: y + 0.1, w: 0.38, h: 0.38, fontSize: 14, bold: true, color: C.background1, align: "center", valign: "middle" });
+    text(s, name, { x: 1.2, y, w: 1.9, h: 0.58, fontSize: 15, bold: true, color: C.text2, valign: "middle" });
+    text(s, what, { x: 3.1, y, w: 4.45, h: 0.58, fontSize: 13, valign: "middle" });
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 7.7, y: y + 0.12, w: 1.65, h: 0.34, rectRadius: 0.17, fill: { color: aiColor }, line: { type: "none" }, objectName: nm("ai-pill") });
+    text(s, ai, { x: 7.7, y: y + 0.12, w: 1.65, h: 0.34, fontSize: 10, bold: true, color: C.background1, align: "center", valign: "middle" });
+  }
+  source(s, "Payment screens use only the fast rule checks, so paying is never slowed down. Every warning shows “How Kavach decided”.");
+  s.addNotes("Kavach isn't a separate app. It shows up at five moments where users already are. In Scan and Pay, a warning appears before the PIN screen, and Don't pay becomes the main button. On collect requests, it says plainly that approving sends money. Users can share any message or screenshot to Paytm Kavach, and the Gemini agent explains it in their language. Every passbook transaction gets a Report a problem button with the details filled in. And in Paytm for Business, merchants can verify a payment against the settlement ledger before handing over goods.");
+
+  // ===== Inside the Paytm app: architecture =====
+  s = content("Go-to-market", "INSIDE THE PAYTM APP · ARCHITECTURE", "One service behind Paytm's API gateway");
+  const ab = [
+    ["Paytm app", "Scan & Pay · collect · share · passbook · Paytm for Business", 0.5, 1.75, C.background2, C.text2, C.text1],
+    ["API gateway", "Login, rate limits, feature flags, A/B buckets", 2.55, 1.6, C.background2, C.text2, C.text1],
+    ["Kavach service", "1 Planner → 2 Gemini agent (only when needed) → 3 Policy. PII masked before any model call", 4.45, 2.2, C.text2, C.background1, C.accent6],
+  ];
+  ab.forEach(([h, d, x, w, fill, hc, dc], i) => {
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y: 1.5, w, h: 2.2, rectRadius: 0.08, fill: { color: fill }, line: { type: "none" }, objectName: nm("arch") });
+    text(s, h, { x: x + 0.15, y: 1.65, w: w - 0.3, h: 0.35, fontSize: 15, bold: true, color: hc });
+    if (i === 2) {
+      text(s, [
+        { text: "1 Planner", options: { bold: true, color: C.background1, breakLine: true } },
+        { text: "2 Gemini agent ", options: { bold: true, color: C.accent1 } },
+        { text: "(only when needed)", options: { color: C.accent6, breakLine: true } },
+        { text: "3 Policy", options: { bold: true, color: C.background1, breakLine: true } },
+        { text: "PII masked before any model call", options: { color: C.accent6 } },
+      ], { x: x + 0.15, y: 2.05, w: w - 0.3, h: 1.55, fontSize: 13, paraSpaceAfter: 6 });
+      arrow(s, x + w + 0.03, 2.02, x + w + 0.27, 2.02);
+      arrow(s, x + w + 0.03, 3.17, x + w + 0.27, 3.17);
+    } else {
+      text(s, d, { x: x + 0.15, y: 2.05, w: w - 0.3, h: 1.55, fontSize: 13, color: dc });
+      arrow(s, x + w + 0.03, 2.6, x + w + 0.27, 2.6);
+    }
+  });
+  [["Paytm systems", "Fraud registry · merchant directory · passbook / UPI switch · settlement ledger", 1.5],
+   ["Outside partners", "NPCI UDIR · I4C 1930 (CFCFRMS) · partner banks · Gemini (data kept in India)", 2.65]].forEach(([h, d, y]) => {
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 6.95, y, w: 2.55, h: 1.05, rectRadius: 0.08, fill: { color: C.background2 }, line: { type: "none" }, objectName: nm("arch") });
+    text(s, h, { x: 7.08, y: y + 0.08, w: 2.3, h: 0.3, fontSize: 14, bold: true, color: C.text2 });
+    text(s, d, { x: 7.08, y: y + 0.38, w: 2.35, h: 0.65, fontSize: 11, color: C.text1 });
+  });
+  text(s, "To go from prototype to production", { x: 0.5, y: 3.95, w: 9, h: 0.3, fontSize: 14, bold: true, color: C.accent5 });
+  text(s, bullets(["Swap the mock data for adapters to Paytm systems (tools, policy and agent stay the same)", "Rules-only mode for payment screens; real NPCI UDIR and 1930 hand-off; Paytm login instead of a browser ID"]), { x: 0.5, y: 4.27, w: 9, h: 0.65, fontSize: 13 });
+  s.addNotes("Under the hood, Kavach is one internal service behind Paytm's API gateway, and every surface calls the same three endpoints. To go to production, we swap the prototype's mock data for adapters to Paytm's fraud registry, merchant directory, passbook and settlement ledger. The tools, the policy and the agent stay the same. Complaints go to NPCI's dispute system and to 1930, and Gemini is called only when the rules aren't enough.");
+
   // ===== 17. Regulatory =====
   s = content("Go-to-market", "6 · REGULATORY AND PARTNER ROUTE", "Regulatory route: no new licence needed");
   const reg = [
@@ -440,8 +498,8 @@ function content(section, kicker, title, dark = false) {
   // ===== 18. First pilot =====
   s = content("Go-to-market", "7 · FIRST PILOT  ·  NUMBERS: 30/60-DAY PLAN", "First pilot: 60 days to prove or kill");
   const phases = [
-    ["Days 1–30", "Soft launch", ["50k users in 2–3 high-fraud districts", "2k Soundbox merchants: screenshot check", "Label 2,000 real cases; calibrate thresholds"]],
-    ["Days 31–60", "A/B test", ["100k users vs a matched control group", "10k merchants", "Weekly review of misses and false alarms"]],
+    ["Days 1–30", "Paytm Mini App", ["Our React app inside Paytm, via “Scam Check” and “Report a problem”", "50k users in 2–3 high-fraud districts; 2k merchants", "Label 2,000 real cases; calibrate"]],
+    ["Days 31–60", "Native + A/B test", ["Banners in Scan & Pay, collect requests and passbook, behind a feature flag", "100k users vs control; 10k merchants"]],
   ];
   for (let i = 0; i < 2; i++) {
     const [d, h, items] = phases[i];
@@ -460,7 +518,7 @@ function content(section, kicker, title, dark = false) {
     { text: "uplift in 30-day retention of warned users", options: { color: C.background1, fontSize: 13 } },
   ], { x: 6.82, y: 2.05, w: 2.5, h: 1.6, paraSpaceAfter: 6 });
   text(s, "Kill if: genuine-checkout drop > 1% or no retention lift by day 60", { x: 6.82, y: 3.85, w: 2.5, h: 0.8, fontSize: 12, color: C.accent6 });
-  s.addNotes("Our first pilot runs for sixty days. Days one to thirty: a soft launch with fifty thousand users in two or three high-fraud districts and two thousand Soundbox merchants, while we label real cases and calibrate. Days thirty-one to sixty: an A B test with one lakh users and ten thousand merchants. We continue if dispute filing gets at least thirty-five percent faster and retention of warned users rises by twenty-five percent. We kill it if genuine checkouts drop by more than one percent.");
+  s.addNotes("Our first pilot runs for sixty days. Days one to thirty: our React app ships as a Paytm mini app, for fifty thousand users in two or three high-fraud districts and two thousand merchants, while we label real cases and calibrate. Days thirty-one to sixty: the warnings move into the native pay, collect and passbook screens behind a feature flag, with an A B test of one lakh users and ten thousand merchants. We continue if dispute filing gets at least thirty-five percent faster and retention of warned users rises by twenty-five percent. We kill it if genuine checkouts drop by more than one percent.");
 
   // ===== 19. What we need =====
   s = content("Go-to-market", "8 · WHAT YOU NEED", "What we need");
