@@ -82,6 +82,8 @@ Both analyses run the same three stages. Every stage is listed in the response's
 
 Without a key the result is fully deterministic: the same input always gives the same answer.
 
+Screenshots of the offline agent on four demo inputs (fake KYC link, tampered QR, genuine merchant QR, unauthorized-debit dispute) are in [`docs/screenshots/`](docs/screenshots/).
+
 | Tool | What it does |
 | --- | --- |
 | `extract_payment_entities` | UPI IDs, links (with or without `https://`), `upi://pay` fields, UTRs, amounts |
