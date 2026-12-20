@@ -20,31 +20,18 @@ function getClientId() {
   }
 }
 
-const BACKEND_DOWN =
-  'Cannot reach the Kavach backend. Make sure it is running (in the backend folder: mvn spring-boot:run) and try again.';
-
 async function request(path, options = {}) {
   const { headers, ...rest } = options;
-  let response;
-  try {
-    response = await fetch(`${API_BASE}${path}`, {
-      ...rest,
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Kavach-Client-Id': getClientId(),
-        ...(headers || {}),
-      },
-    });
-  } catch {
-    throw new Error(BACKEND_DOWN);
-  }
-  const isJson = (response.headers.get('content-type') || '').includes('application/json');
-  const data = isJson ? await response.json().catch(() => ({})) : {};
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...rest,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Kavach-Client-Id': getClientId(),
+      ...(headers || {}),
+    },
+  });
+  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    // The Vite dev proxy answers 500/502/504 with no JSON body when the backend is not running.
-    if (!isJson && response.status >= 500) {
-      throw new Error(BACKEND_DOWN);
-    }
     throw new Error(data.error || `Request failed (${response.status})`);
   }
   return data;
