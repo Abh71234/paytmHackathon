@@ -300,17 +300,18 @@
         <div class="box">
           <h3>Spring Boot 3.4 Backend</h3>
           <ul>
-            <li>Java 21 REST APIs with 26 JUnit/MockMvc tests.</li>
+            <li>Java 21 REST APIs with 39 JUnit/MockMvc tests + an eval suite.</li>
             <li><code>PiiRedactorService</code>: Masks Aadhaar, PAN, mobile numbers &amp; accounts in text locally before LLM inference.</li>
             <li><code>DisputeService</code>: NPCI/RBI SLA classifier &amp; tracked ticket workflow.</li>
             <li>Guardrails: rate limits, hourly AI-call cap, upload size &amp; type checks.</li>
           </ul>
         </div>
         <div class="box navy">
-          <h3>Hybrid AI Engine</h3>
+          <h3>Tool-Calling Agent + Deterministic Policy</h3>
           <ul>
-            <li><strong>Live Mode:</strong> Gemini 3.5 Flash multimodal REST integration for screenshot forgery OCR &amp; vernacular reasoning.</li>
-            <li><strong>Resilient Fallback:</strong> Built-in <code>HeuristicScamEngine</code> parses <code>upi://pay</code> URIs &amp; scam NLP patterns offline with zero downtime.</li>
+            <li><strong>Agent:</strong> Gemini 3.5 Flash function calling over 7 tools (UPI ID check, link check, passbook lookup…), PII-masked.</li>
+            <li><strong>Policy:</strong> final verdict from tool evidence; the model can never downgrade it. Same input → same answer offline.</li>
+            <li><strong>Evals:</strong> 57 labelled cases with holdout split, run on every build.</li>
           </ul>
         </div>
       </div>

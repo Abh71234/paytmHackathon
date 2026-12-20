@@ -1,0 +1,139 @@
+1
+00:00:01,660 --> 00:00:05,657
+Here's how Kavach fits into the Paytm app. It isn't a separate app.
+
+2
+00:00:05,657 --> 00:00:08,760
+It shows up at five moments where users already are:
+
+3
+00:00:09,260 --> 00:00:13,178
+scan and pay, collect requests, a shared message, the passbook,
+
+4
+00:00:13,178 --> 00:00:15,790
+and the merchant's Paytm for Business app.
+
+5
+00:00:16,290 --> 00:00:22,053
+First, scan and pay. When the user scans a QR code, Kavach checks the UPI ID,
+
+6
+00:00:22,053 --> 00:00:25,570
+the name and the amount, before the PIN screen.
+
+7
+00:00:26,070 --> 00:00:30,794
+A scam QR gets a red warning, and Don't pay becomes the main button.
+
+8
+00:00:30,794 --> 00:00:35,310
+This path uses only the fast rule checks, so nobody waits for AI.
+
+9
+00:00:35,810 --> 00:00:40,244
+Second, collect requests. Scammers send a request and call it a refund.
+
+10
+00:00:40,244 --> 00:00:41,681
+Kavach says it plainly:
+
+11
+00:00:41,681 --> 00:00:46,240
+approving this sends nine thousand five hundred rupees from your account.
+
+12
+00:00:46,740 --> 00:00:52,455
+Third, any suspicious message. From WhatsApp or SMS, the user shares the message,
+
+13
+00:00:52,455 --> 00:00:54,290
+or a screenshot, to Paytm.
+
+14
+00:00:54,790 --> 00:01:00,416
+This is where the Gemini agent helps most. It reads screenshots, Hindi and Hinglish,
+
+15
+00:01:00,416 --> 00:01:03,697
+checks the links and UPI IDs with Kavach's tools,
+
+16
+00:01:03,697 --> 00:01:07,180
+and explains the verdict in the user's own language.
+
+17
+00:01:07,680 --> 00:01:12,050
+Fourth, the passbook. Every transaction gets a Report a problem button.
+
+18
+00:01:12,720 --> 00:01:18,641
+Kavach already knows the UTR, the amount and the UPI ID, so the user types nothing.
+
+19
+00:01:18,641 --> 00:01:24,704
+For fraud, it says: call 1930 within the golden hour, with the report ready to share.
+
+20
+00:01:24,704 --> 00:01:30,340
+A failed payment would instead get NPCI's automatic reversal, and its deadline.
+
+21
+00:01:30,840 --> 00:01:33,346
+Fifth, merchants. In Paytm for Business,
+
+22
+00:01:33,346 --> 00:01:38,670
+a shopkeeper can check a customer's payment screenshot against the settlement ledger.
+
+23
+00:01:39,170 --> 00:01:44,018
+If the money hasn't arrived, Kavach says so, and the Soundbox can say it out loud,
+
+24
+00:01:44,018 --> 00:01:45,910
+before the goods leave the shop.
+
+25
+00:01:46,410 --> 00:01:51,618
+Under the hood, Kavach is one internal service behind Paytm's API gateway.
+
+26
+00:01:51,618 --> 00:01:55,560
+Every surface in the app calls the same three endpoints.
+
+27
+00:01:56,060 --> 00:02:01,045
+The prototype's mock data is swapped for adapters to Paytm's own systems:
+
+28
+00:02:01,045 --> 00:02:06,781
+the fraud registry, the merchant directory, the passbook, and the settlement ledger.
+
+29
+00:02:06,781 --> 00:02:10,264
+Complaints go to NPCI's dispute system and to 1930,
+
+30
+00:02:10,264 --> 00:02:14,020
+and Gemini is called only when the rules aren't enough.
+
+31
+00:02:14,520 --> 00:02:20,496
+Rollout is gradual. In the first thirty days, our React app ships as a Paytm mini app,
+
+32
+00:02:20,496 --> 00:02:22,650
+for fifty thousand pilot users.
+
+33
+00:02:23,150 --> 00:02:28,610
+Then the warnings move into the native pay and passbook screens, behind a feature flag,
+
+34
+00:02:28,610 --> 00:02:32,940
+with an A B test. At day sixty, we go wider only if the numbers hold.
+
+35
+00:02:33,440 --> 00:02:38,050
+That's Kavach inside Paytm: trust, at the exact moment it's needed.

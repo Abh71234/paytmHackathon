@@ -30,3 +30,11 @@ kavach:
     requests-per-minute: ${RATE_LIMIT_PER_MINUTE:20}
   tickets:
     max-stored: 500
+  agent:
+    # Gemini function-calling loop. The model can call tools, but a deterministic policy makes the final call.
+    max-turns: ${KAVACH_AGENT_MAX_TURNS:6}
+    time-budget-seconds: ${KAVACH_AGENT_TIME_BUDGET_SECONDS:40}
+    # Fixed seed makes Gemini sampling repeatable as far as the API allows. Leave temperature unset to use
+    # the model's default (recommended for Gemini 3 models).
+    seed: ${KAVACH_AGENT_SEED:42}
+    temperature: ${KAVACH_AGENT_TEMPERATURE:}

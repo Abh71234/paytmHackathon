@@ -2,6 +2,8 @@ package com.paytm.kavach.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.paytm.kavach.agent.LlmClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -12,14 +14,10 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 @Service
-public class GeminiClientService {
+public class GeminiClientService implements LlmClient {
 
     private static final Logger log = LoggerFactory.getLogger(GeminiClientService.class);
 
@@ -54,12 +52,13 @@ public class GeminiClientService {
         return !configuredApiKey.isBlank();
     }
 
-    public Optional<JsonNode> generateJson(
-            String prompt,
-            String imageBase64,
-            String imageMimeType,
-            String overrideApiKey
-    ) {
+    @Override
+    public boolean isAvailable(String apiKeyOverride) {
+        return (apiKeyOverride != null && !apiKeyOverride.isBlank()) || !configuredApiKey.isBlank();
+    }
+
+    @Override
+    public Optional<JsonNode> generateContent(ObjectNode requestBody, String overrideApiKey) {
         boolean usingUserKey = overrideApiKey != null && !overrideApiKey.isBlank();
         String effectiveKey = usingUserKey ? overrideApiKey.trim() : configuredApiKey;
 
@@ -72,29 +71,6 @@ public class GeminiClientService {
         }
 
         try {
-            List<Map<String, Object>> parts = new ArrayList<>();
-            parts.add(Map.of("text", prompt));
-
-            if (imageBase64 != null && !imageBase64.isBlank()) {
-                String cleanBase64 = stripDataUrlPrefix(imageBase64);
-                String mime = (imageMimeType != null && !imageMimeType.isBlank())
-                        ? imageMimeType
-                        : "image/png";
-                parts.add(Map.of(
-                        "inline_data", Map.of(
-                                "mime_type", mime,
-                                "data", cleanBase64
-                        )
-                ));
-            }
-
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("contents", List.of(Map.of("parts", parts)));
-            body.put("generationConfig", Map.of(
-                    "temperature", 0.2,
-                    "responseMimeType", "application/json"
-            ));
-
             // The key goes in a header, not the URL, so it never ends up in access or proxy logs.
             String url = endpoint + "/" + model + ":generateContent";
             HttpRequest request = HttpRequest.newBuilder()
@@ -102,7 +78,7 @@ public class GeminiClientService {
                     .timeout(Duration.ofSeconds(25))
                     .header("Content-Type", "application/json")
                     .header("x-goog-api-key", effectiveKey)
-                    .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
+                    .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(requestBody)))
                     .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
@@ -110,19 +86,15 @@ public class GeminiClientService {
                 log.warn("Gemini API returned status {}, falling back to local Kavach engine", response.statusCode());
                 return Optional.empty();
             }
-
-            JsonNode root = objectMapper.readTree(response.body());
-            JsonNode textNode = root.path("candidates").path(0).path("content").path("parts").path(0).path("text");
-            if (textNode.isMissingNode() || textNode.asText().isBlank()) {
-                return Optional.empty();
-            }
-
-            String rawJson = stripCodeFences(textNode.asText());
-            return Optional.of(objectMapper.readTree(rawJson));
+            return Optional.of(objectMapper.readTree(response.body()));
         } catch (Exception ex) {
             log.warn("Gemini call failed ({}), falling back to local Kavach engine", ex.getClass().getSimpleName());
             return Optional.empty();
         }
+    }
+
+    public String model() {
+        return model;
     }
 
     private boolean tryConsumeServerQuota() {
@@ -140,23 +112,4 @@ public class GeminiClientService {
         }
     }
 
-    private String stripDataUrlPrefix(String base64) {
-        int commaIdx = base64.indexOf(',');
-        if (base64.startsWith("data:") && commaIdx > 0) {
-            return base64.substring(commaIdx + 1).trim();
-        }
-        return base64.trim();
-    }
-
-    private String stripCodeFences(String text) {
-        String trimmed = text.trim();
-        if (trimmed.startsWith("```")) {
-            int firstNewline = trimmed.indexOf('\n');
-            int lastFence = trimmed.lastIndexOf("```");
-            if (firstNewline > 0 && lastFence > firstNewline) {
-                return trimmed.substring(firstNewline + 1, lastFence).trim();
-            }
-        }
-        return trimmed;
-    }
 }

@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kavach inside Paytm: concept</title>
+<style>
+  :root { --navy:#002B5C; --ink:#0B1B33; --cyan:#00A6DB; --ice:#EEF4FA; --red:#D7263D; --amber:#E39B00; --green:#1E9E5A; --slate:#5B6B82; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1920px; height: 1080px; overflow: hidden; font-family: Inter, Arial, sans-serif; background: #E9F0F8; color: var(--ink); }
+  .concept { position: absolute; top: 34px; left: 60px; font-size: 18px; font-weight: 700; color: var(--slate); letter-spacing: 2px; }
+  .concept b { color: var(--cyan); }
+
+  /* ---------- phone ---------- */
+  .phone { position: absolute; left: 300px; top: 92px; width: 420px; height: 880px; border-radius: 56px; background: #0d1420; padding: 13px;
+           box-shadow: 0 30px 60px rgba(0,27,60,.25); transition: opacity .6s, transform .6s; }
+  .phone.gone { opacity: 0; transform: translateX(-80px); }
+  .screen-wrap { position: relative; width: 100%; height: 100%; border-radius: 44px; overflow: hidden; background: #fff; }
+  .notch { position: absolute; top: 10px; left: 50%; width: 120px; height: 30px; margin-left: -60px; background: #0d1420; border-radius: 20px; z-index: 50; }
+  .status { position: absolute; top: 0; left: 0; right: 0; height: 50px; padding: 16px 30px 0; font-size: 15px; font-weight: 600; display: flex; justify-content: space-between; z-index: 40; color: #fff; }
+  .status.dark { color: var(--ink); }
+  .screen { position: absolute; inset: 0; transform: translateX(105%); transition: transform .45s cubic-bezier(.2,.8,.2,1); background: #F4F7FB; overflow: hidden; }
+  .screen.active { transform: translateX(0); }
+  .screen.back { transform: translateX(-30%); }
+  .topbar { background: var(--navy); color: #fff; padding: 58px 22px 18px; }
+  .topbar h2 { font-size: 22px; }
+  .topbar .sub { font-size: 14px; opacity: .8; margin-top: 4px; }
+  .brand { font-size: 26px; font-weight: 800; } .brand i { font-style: normal; color: var(--cyan); }
+  .pad { padding: 18px; }
+  .card { background: #fff; border-radius: 18px; padding: 16px; box-shadow: 0 2px 8px rgba(0,27,60,.06); margin-bottom: 14px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; text-align: center; }
+  .tile { font-size: 12px; font-weight: 600; color: var(--ink); border-radius: 14px; padding: 6px 2px; transition: background .3s, box-shadow .3s; }
+  .tile .ic { width: 50px; height: 50px; margin: 0 auto 7px; border-radius: 16px; background: var(--ice); display: flex; align-items: center; justify-content: center; font-size: 24px; }
+  .tile.hl { background: #DDF3FB; box-shadow: 0 0 0 3px var(--cyan); }
+  .tile.kv .ic { background: var(--cyan); color: #fff; }
+  .label { font-size: 13px; font-weight: 700; color: var(--slate); margin-bottom: 12px; letter-spacing: .5px; }
+  .btn { display: block; width: 100%; padding: 15px; border-radius: 14px; border: 0; font-size: 17px; font-weight: 700; font-family: inherit; cursor: pointer; }
+  .btn.primary { background: var(--cyan); color: #fff; } .btn.danger { background: var(--red); color: #fff; }
+  .btn.ghost { background: #fff; color: var(--slate); border: 1.5px solid #CBD6E2; margin-top: 10px; }
+  .btn.navy { background: var(--navy); color: #fff; }
+  .muted { color: var(--slate); font-size: 14px; }
+  .big { font-size: 44px; font-weight: 800; }
+  .kv-banner { border-radius: 16px; padding: 14px 16px; margin: 0 0 14px; transform: translateY(20px) scale(.96); opacity: 0; transition: all .45s; }
+  .kv-banner.show { transform: none; opacity: 1; }
+  .kv-banner.red { background: #FDE8EB; border: 2px solid var(--red); }
+  .kv-banner.amber { background: #FFF4DC; border: 2px solid var(--amber); }
+  .kv-banner.green { background: #E6F6EE; border: 2px solid var(--green); }
+  .kv-banner .h { font-weight: 800; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+  .kv-banner.red .h { color: var(--red); } .kv-banner.amber .h { color: #9A6A00; } .kv-banner.green .h { color: var(--green); }
+  .kv-banner p { font-size: 14px; margin-top: 6px; line-height: 1.35; }
+  .shield { display: inline-flex; width: 24px; height: 24px; border-radius: 50%; background: var(--cyan); color: #fff; font-size: 13px; align-items: center; justify-content: center; }
+  .toast { position: absolute; left: 18px; right: 18px; bottom: 30px; background: var(--ink); color: #fff; padding: 14px 16px; border-radius: 14px; font-size: 14px;
+           transform: translateY(150%); transition: transform .4s; z-index: 30; }
+  .toast.show { transform: none; }
+  /* scanner */
+  .cam { position: absolute; inset: 0; background: linear-gradient(160deg,#28323f,#11161d); }
+  .frame { position: absolute; left: 68px; top: 230px; width: 258px; height: 258px; border: 4px solid rgba(255,255,255,.85); border-radius: 22px; overflow: hidden; background: #fff; }
+  .qr { position: absolute; inset: 18px; display: grid; grid-template-columns: repeat(21, 1fr); }
+  .qr span { background: #111; } .qr span.o { background: #fff; }
+  .scanline { position: absolute; left: 0; right: 0; height: 4px; background: var(--cyan); box-shadow: 0 0 18px var(--cyan); top: 0; animation: scan 1.6s linear infinite; }
+  @keyframes scan { 0% { top: 0 } 100% { top: 254px } }
+  .camtxt { position: absolute; top: 520px; left: 0; right: 0; text-align: center; color: #fff; font-size: 16px; }
+  /* notification */
+  .notif { position: absolute; top: 46px; left: 12px; right: 12px; background: rgba(255,255,255,.97); border-radius: 18px; padding: 12px 14px; z-index: 35;
+           box-shadow: 0 10px 24px rgba(0,0,0,.18); transform: translateY(-220%); transition: transform .45s; font-size: 14px; cursor: pointer; }
+  .notif.show { transform: none; }
+  .notif b { display: block; font-size: 15px; }
+  /* chat */
+  .chat-head { background: #fff; padding: 58px 18px 14px; display: flex; gap: 12px; align-items: center; border-bottom: 1px solid #e3e8ef; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: #CBD6E2; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; }
+  .bubble { margin: 18px; background: #fff; border-radius: 4px 18px 18px 18px; padding: 14px; font-size: 15px; line-height: 1.4; box-shadow: 0 1px 3px rgba(0,0,0,.08); transition: background .3s; cursor: pointer; }
+  .bubble.sel { background: #DDF3FB; }
+  .bubble a { color: #1a56c4; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-radius: 26px 26px 0 0; padding: 18px 18px 34px; transform: translateY(110%);
+           transition: transform .45s; box-shadow: 0 -10px 30px rgba(0,0,0,.15); z-index: 20; }
+  .sheet.show { transform: none; }
+  .apps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; text-align: center; font-size: 12px; margin-top: 12px; }
+  .apps .ic { width: 54px; height: 54px; border-radius: 16px; margin: 0 auto 6px; background: #E3E8EF; }
+  .apps .kvapp .ic { background: var(--navy); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 26px; }
+  .apps .kvapp { cursor: pointer; font-weight: 700; }
+  .steps li { list-style: none; font-size: 13px; padding: 6px 0; border-top: 1px solid #EEF2F7; opacity: 0; transform: translateX(10px); transition: all .35s; }
+  .steps li.show { opacity: 1; transform: none; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px; margin-right: 6px; }
+  .tag.rule { background: #E2E8F0; color: #334155; } .tag.ai { background: #DBEAFE; color: #1D4ED8; } .tag.pol { background: #DCFCE7; color: #166534; }
+  /* passbook */
+  .txn { display: flex; justify-content: space-between; align-items: center; padding: 14px 0; border-bottom: 1px solid #EEF2F7; cursor: pointer; transition: background .3s; }
+  .txn.sel { background: #DDF3FB; }
+  .txn .n { font-weight: 700; font-size: 15px; } .txn .d { font-size: 12px; color: var(--slate); }
+  .amt { font-weight: 800; font-size: 16px; }
+  .pill { display: inline-block; font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 10px; }
+  .pill.r { background: #FDE8EB; color: var(--red); } .pill.a { background: #FFF4DC; color: #9A6A00; } .pill.g { background: #E6F6EE; color: var(--green); }
+  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .fact { background: var(--ice); border-radius: 12px; padding: 8px 10px; font-size: 12px; color: var(--slate); }
+  .fact b { display: block; color: var(--ink); font-size: 14px; margin-top: 2px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .timeline li { list-style: none; font-size: 13px; padding: 6px 0 6px 18px; position: relative; }
+  .timeline li:before { content: ''; position: absolute; left: 2px; top: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--cyan); }
+  /* merchant */
+  .p4b .topbar { background: #0b3d2e; }
+  .shot { width: 150px; margin: 6px auto 12px; border-radius: 14px; border: 1px solid #CBD6E2; padding: 12px; text-align: center; background: #fff; }
+  .shot .ok { width: 42px; height: 42px; border-radius: 50%; background: var(--green); color: #fff; margin: 0 auto 6px; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+  .spinner { width: 34px; height: 34px; border-radius: 50%; border: 4px solid #CBD6E2; border-top-color: var(--cyan); margin: 10px auto; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg) } }
+  .soundbox { display: flex; align-items: center; gap: 12px; margin-top: 12px; opacity: 0; transition: opacity .4s; }
+  .soundbox.show { opacity: 1; }
+  .sb { width: 54px; height: 54px; border-radius: 14px; background: #0d1420; display: flex; align-items: center; justify-content: center; color: var(--cyan); font-size: 26px; }
+  .speech { background: var(--ink); color: #fff; border-radius: 14px; padding: 10px 12px; font-size: 14px; }
+
+  /* ---------- side panel ---------- */
+  .panel { position: absolute; left: 860px; top: 200px; width: 920px; transition: opacity .4s, transform .4s; }
+  .panel.fade { opacity: 0; transform: translateY(14px); }
+  .kicker { font-size: 22px; font-weight: 800; color: var(--cyan); letter-spacing: 3px; }
+  .ptitle { font-size: 64px; font-weight: 800; color: var(--navy); margin: 14px 0 30px; line-height: 1.08; }
+  .points li { list-style: none; font-size: 30px; line-height: 1.35; margin-bottom: 20px; padding-left: 44px; position: relative; }
+  .points li:before { content: ''; position: absolute; left: 4px; top: 13px; width: 16px; height: 16px; border-radius: 50%; background: var(--cyan); }
+  .api { margin-top: 30px; display: inline-block; font-family: 'DejaVu Sans Mono', monospace; font-size: 22px; background: #fff; border: 2px solid #CDE7F3; color: var(--navy); padding: 12px 18px; border-radius: 14px; }
+  .touch { display: grid; grid-template-columns: 1fr; gap: 14px; }
+  .touch div { font-size: 30px; font-weight: 700; color: var(--navy); background: #fff; border-radius: 18px; padding: 16px 22px; display: flex; align-items: center; gap: 18px;
+               opacity: .35; transition: opacity .3s, box-shadow .3s; }
+  .touch div.on { opacity: 1; box-shadow: 0 0 0 3px var(--cyan); }
+  .touch span { width: 46px; height: 46px; border-radius: 50%; background: var(--navy); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+
+  /* ---------- full-width scenes ---------- */
+  .full { position: absolute; inset: 0; opacity: 0; transition: opacity .6s; pointer-events: none; }
+  .full.show { opacity: 1; }
+  .ftitle { position: absolute; left: 120px; top: 90px; }
+  .ftitle .ptitle { font-size: 56px; margin-bottom: 0; }
+  .box { position: absolute; border-radius: 22px; padding: 20px 24px; background: #fff; box-shadow: 0 6px 18px rgba(0,27,60,.08); opacity: 0; transform: translateY(16px); transition: all .5s; }
+  .box.show { opacity: 1; transform: none; }
+  .box h4 { font-size: 26px; color: var(--navy); margin-bottom: 8px; } .box p { font-size: 20px; color: var(--slate); line-height: 1.35; }
+  .box.navy { background: var(--navy); } .box.navy h4 { color: #fff; } .box.navy p { color: #9ADCF3; }
+  .chip { display: inline-block; background: var(--ice); color: var(--navy); font-weight: 700; font-size: 19px; border-radius: 12px; padding: 8px 12px; margin: 4px 4px 0 0; }
+  .stage { display: inline-block; border-radius: 12px; padding: 10px 14px; font-weight: 800; font-size: 20px; color: #fff; margin-right: 8px; }
+  .arrowh { position: absolute; height: 4px; background: var(--slate); opacity: 0; transition: opacity .5s; }
+  .arrowh.show { opacity: .7; }
+  .arrowh:after { content: ''; position: absolute; right: -2px; top: -8px; border-left: 16px solid var(--slate); border-top: 10px solid transparent; border-bottom: 10px solid transparent; }
+  .phase { position: absolute; top: 330px; width: 520px; height: 470px; }
+  .phase .num { font-size: 22px; font-weight: 800; color: #fff; background: var(--cyan); display: inline-block; padding: 8px 16px; border-radius: 20px; }
+  .phase h4 { font-size: 34px; margin: 18px 0 14px; } .phase p { font-size: 23px; }
+</style>
+</head>
+<body>
+<div class="concept"><b>CONCEPT</b> · how Kavach plugs into the Paytm app (mock-up, not the real app)</div>
+
+<div class="phone" id="phone"><div class="screen-wrap">
+  <div class="notch"></div>
+  <div class="status" id="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+
+  <!-- HOME -->
+  <div class="screen active" id="s-home">
+    <div class="topbar"><div class="brand">Pay<i>tm</i></div><div class="sub">UPI · Payments · Passbook</div></div>
+    <div class="pad">
+      <div class="card"><div class="label">UPI MONEY TRANSFER</div>
+        <div class="grid4">
+          <div class="tile" id="t-scan" onclick="K.go('s-scan')"><div class="ic">⌗</div>Scan &amp; Pay</div>
+          <div class="tile" id="t-mobile"><div class="ic">☎</div>To Mobile</div>
+          <div class="tile" id="t-bank"><div class="ic">🏦</div>To Bank</div>
+          <div class="tile" id="t-pass" onclick="K.go('s-pass')"><div class="ic">≣</div>Balance &amp; History</div>
+        </div></div>
+      <div class="card"><div class="label">NEW · KAVACH TRUST</div>
+        <div class="grid4">
+          <div class="tile kv" id="t-check"><div class="ic">🛡</div>Scam Check</div>
+          <div class="tile kv" id="t-report"><div class="ic">⚑</div>Report a Problem</div>
+          <div class="tile" id="t-x"><div class="ic">%</div>Offers</div>
+          <div class="tile" id="t-y"><div class="ic">⚡</div>Bills</div>
+        </div></div>
+      <div class="card muted">Recent: Shree Ganesh Kirana · ₹240 · Paid</div>
+    </div>
+    <div class="notif" id="notif" onclick="K.go('s-collect')"><b>Ramesh Buyer requested ₹9,500</b>“Refund for your sofa order. Approve to receive.”</div>
+  </div>
+
+  <!-- SCANNER -->
+  <div class="screen" id="s-scan">
+    <div class="cam"></div>
+    <div class="frame" id="qrframe" onclick="K.go('s-pay')"><div class="qr" id="qr"></div><div class="scanline"></div></div>
+    <div class="camtxt">Point at any UPI QR code</div>
+  </div>
+
+  <!-- PAY -->
+  <div class="screen" id="s-pay">
+    <div class="topbar"><h2>Paying Paytm Helpline</h2><div class="sub">refunddesk99@okaxis</div></div>
+    <div class="pad">
+      <div class="card" style="text-align:center"><div class="big">₹9,500</div><div class="muted">Note: Claim Cashback Refund</div></div>
+      <div class="kv-banner red" id="b-pay"><div class="h"><span class="shield">✓</span>Kavach: High risk · Don't pay</div>
+        <p>This UPI ID has <b>37 fraud reports</b>. Paying sends ₹9,500 <b>from</b> your account. You never need a PIN to receive money.</p></div>
+      <button class="btn danger" id="btn-dontpay" onclick="K.toast('toast-pay')">Don't pay</button>
+      <button class="btn ghost">Pay anyway</button>
+    </div>
+    <div class="toast" id="toast-pay">Payment stopped. This UPI ID is flagged, and you've helped protect others.</div>
+  </div>
+
+  <!-- COLLECT -->
+  <div class="screen" id="s-collect">
+    <div class="topbar"><h2>Payment request</h2><div class="sub">from rameshbuyer@ybl</div></div>
+    <div class="pad">
+      <div class="card" style="text-align:center"><div class="muted">Ramesh Buyer is requesting</div><div class="big">₹9,500</div><div class="muted">“Refund for your sofa order”</div></div>
+      <div class="kv-banner red" id="b-collect"><div class="h"><span class="shield">✓</span>Kavach: Approving SENDS money</div>
+        <p>This is a request to <b>take ₹9,500 from you</b>, not a refund. Decline unless you meant to pay Ramesh.</p></div>
+      <button class="btn danger">Decline</button>
+      <button class="btn ghost">Approve and pay</button>
+    </div>
+  </div>
+
+  <!-- MESSAGES -->
+  <div class="screen" id="s-msg">
+    <div class="chat-head"><div class="avatar">VK</div><div><b>VK-PYTMKY</b><div class="muted" style="font-size:12px">SMS</div></div></div>
+    <div class="bubble" id="bubble" onclick="K.sheet('share', true)">URGENT: Aapka Paytm KYC aaj raat block ho jayega! Abhi update karein: <a>paytm-kyc-update.co/verify</a> ya PaytmSupport.apk download karein.</div>
+    <div class="sheet" id="share"><b>Share to</b>
+      <div class="apps">
+        <div class="kvapp" id="app-kavach" onclick="K.go('s-verdict')"><div class="ic">🛡</div>Paytm Kavach</div>
+        <div><div class="ic"></div>Messages</div><div><div class="ic"></div>Notes</div><div><div class="ic"></div>Mail</div>
+      </div></div>
+  </div>
+
+  <!-- VERDICT -->
+  <div class="screen" id="s-verdict">
+    <div class="topbar"><h2>Kavach Scam Check</h2><div class="sub">Hinglish · Gemini agent</div></div>
+    <div class="pad">
+      <div class="kv-banner red show"><div class="h"><span class="shield">✓</span>Khatra! Ye scam hai (99/100)</div>
+        <p>Link “paytm” naam use karta hai par official site nahi hai. Paytm kabhi APK download karne ko nahi kehta. Link na kholein, app install na karein.</p></div>
+      <div class="card"><div class="label">HOW KAVACH DECIDED</div>
+        <ul class="steps" id="vsteps">
+          <li><span class="tag rule">Rule</span>extract → 1 link, 1 app download</li>
+          <li><span class="tag rule">Rule</span>check_link → lookalike of paytm.com</li>
+          <li><span class="tag rule">Rule</span>scan → KYC threat + APK install</li>
+          <li><span class="tag ai">Gemini</span>read Hinglish text → impersonation</li>
+          <li><span class="tag pol">Policy</span>HIGH RISK from tool evidence</li>
+        </ul></div>
+    </div>
+  </div>
+
+  <!-- PASSBOOK -->
+  <div class="screen" id="s-pass">
+    <div class="topbar"><h2>Passbook</h2><div class="sub">UPI transactions</div></div>
+    <div class="pad"><div class="card">
+      <div class="txn"><div><div class="n">Sharma Medicals</div><div class="d">Today, 9:12 AM</div></div><div class="amt">-₹240</div></div>
+      <div class="txn" id="txn-fraud" onclick="K.go('s-txn')"><div><div class="n">Unknown Beneficiary</div><div class="d">16 Dec, 10:05 AM · <span class="pill r">Debited</span></div></div><div class="amt">-₹18,000</div></div>
+      <div class="txn"><div><div class="n">Shree Ganesh Kirana</div><div class="d">16 Dec, 1:12 PM · <span class="pill a">Pending</span></div></div><div class="amt">-₹1,450</div></div>
+      <div class="txn"><div><div class="n">Salary credit</div><div class="d">1 Dec</div></div><div class="amt" style="color:var(--green)">+₹42,000</div></div>
+    </div></div>
+  </div>
+
+  <!-- TXN DETAIL -->
+  <div class="screen" id="s-txn">
+    <div class="topbar"><h2>-₹18,000</h2><div class="sub">Paid to fastpay.payout@icici</div></div>
+    <div class="pad">
+      <div class="card"><div class="facts">
+        <div class="fact">UTR<b>635188451239</b></div><div class="fact">Status<b>Debited</b></div>
+        <div class="fact">Date<b>16 Dec, 10:05 AM</b></div><div class="fact">From<b>SBI ••4821</b></div></div></div>
+      <button class="btn navy" id="btn-report" onclick="K.go('s-dispute')">⚑ Report a problem</button>
+    </div>
+  </div>
+
+  <!-- DISPUTE -->
+  <div class="screen" id="s-dispute">
+    <div class="topbar"><h2>Kavach · Fix this payment</h2><div class="sub">Details filled from your passbook</div></div>
+    <div class="pad">
+      <div class="card"><div class="facts">
+        <div class="fact">UTR<b>635188451239</b></div><div class="fact">Amount<b>₹18,000</b></div>
+        <div class="fact">To<b>fastpay.payout@icici</b></div><div class="fact">Reports<b>12 on Paytm</b></div></div></div>
+      <div class="kv-banner red" id="b-dispute"><div class="h"><span class="shield">✓</span>Unauthorized debit · Critical</div>
+        <p>Report on <b>1930</b> within the golden hour so the bank can freeze the money. Remove the app you installed.</p></div>
+      <div class="row2"><button class="btn danger" id="btn-1930" onclick="K.show('track')">Call 1930</button><button class="btn primary">Share report</button></div>
+      <div class="card" id="track" style="margin-top:14px; opacity:0; transition:opacity .4s"><div class="label">TICKET KAV-2026-1044</div>
+        <ul class="timeline"><li>Report pre-filled for 1930 / cybercrime.gov.in</li><li>Fraud flag sent to beneficiary bank</li><li>Bank claim filed (limited liability)</li></ul></div>
+    </div>
+  </div>
+
+  <!-- PAYTM FOR BUSINESS -->
+  <div class="screen p4b" id="s-p4b">
+    <div class="topbar"><h2>Paytm for Business</h2><div class="sub">Shree Ganesh Kirana</div></div>
+    <div class="pad">
+      <div class="card"><div class="muted">Today's collection</div><div class="big" style="font-size:36px">₹12,480</div></div>
+      <div class="card"><div class="grid4">
+        <div class="tile kv" id="t-verify" onclick="K.go('s-verify')"><div class="ic">✓</div>Verify a payment</div>
+        <div class="tile"><div class="ic">⇩</div>Settlements</div><div class="tile"><div class="ic">🔊</div>Soundbox</div><div class="tile"><div class="ic">₹</div>Loans</div>
+      </div></div>
+    </div>
+  </div>
+  <div class="screen p4b" id="s-verify">
+    <div class="topbar"><h2>Verify a payment</h2><div class="sub">Customer's screenshot</div></div>
+    <div class="pad">
+      <div class="shot"><div class="ok">✓</div><b>Paid successfully</b><div class="big" style="font-size:28px">₹3,200</div><div class="muted" style="font-size:11px">UTR 635199110022</div></div>
+      <div id="checking" class="card" style="text-align:center"><div class="spinner"></div><div class="muted">Checking your settlement ledger…</div></div>
+      <div class="kv-banner red" id="b-verify"><div class="h"><span class="shield">✓</span>Not received</div>
+        <p>No ₹3,200 credit in your account in the last 30 minutes. <b>Don't hand over the goods.</b></p></div>
+      <div class="soundbox" id="sb"><div class="sb">🔊</div><div class="speech">“₹3,200 payment not received”</div></div>
+    </div>
+  </div>
+</div></div>
+
+<!-- SIDE PANEL -->
+<div class="panel" id="panel"></div>
+
+<!-- ARCHITECTURE -->
+<div class="full" id="arch">
+  <div class="ftitle"><div class="kicker">UNDER THE HOOD</div><div class="ptitle">One Kavach service behind Paytm's gateway</div></div>
+  <div class="box" id="a1" style="left:120px; top:300px; width:400px; height:520px;"><h4>Paytm app surfaces</h4>
+    <span class="chip">Scan &amp; Pay</span><span class="chip">Collect requests</span><span class="chip">Share / Scam Check</span><span class="chip">Passbook · Report a problem</span><span class="chip">Paytm for Business</span><span class="chip">Help chat</span></div>
+  <div class="arrowh" id="ar1" style="left:530px; top:560px; width:60px;"></div>
+  <div class="box" id="a2" style="left:600px; top:300px; width:250px; height:520px;"><h4>API gateway</h4><p>Auth, rate limits, feature flags, A/B</p>
+    <p style="margin-top:18px; font-family:'DejaVu Sans Mono'; font-size:17px; color:var(--navy)">/scam/analyze<br>/disputes/analyze<br>/disputes/submit</p></div>
+  <div class="arrowh" id="ar2" style="left:860px; top:560px; width:60px;"></div>
+  <div class="box navy" id="a3" style="left:930px; top:300px; width:420px; height:520px;"><h4>Kavach service</h4>
+    <p>Spring Boot, in Paytm's cloud</p>
+    <div style="margin-top:22px"><span class="stage" style="background:#0E4A8A">1 Planner</span></div>
+    <div style="margin-top:12px"><span class="stage" style="background:var(--cyan)">2 Gemini agent</span><span style="color:#9ADCF3; font-size:17px">only when needed</span></div>
+    <div style="margin-top:12px"><span class="stage" style="background:var(--green)">3 Policy</span></div>
+    <p style="margin-top:22px">PII masked before any model call</p></div>
+  <div class="arrowh" id="ar3" style="left:1360px; top:450px; width:60px;"></div>
+  <div class="box" id="a4" style="left:1430px; top:300px; width:380px; height:250px;"><h4>Paytm systems</h4>
+    <span class="chip">Fraud registry</span><span class="chip">Merchant directory</span><span class="chip">Passbook / UPI switch</span><span class="chip">Settlement ledger</span></div>
+  <div class="arrowh" id="ar4" style="left:1360px; top:690px; width:60px;"></div>
+  <div class="box" id="a5" style="left:1430px; top:570px; width:380px; height:250px;"><h4>Outside partners</h4>
+    <span class="chip">NPCI UDIR</span><span class="chip">I4C · 1930 (CFCFRMS)</span><span class="chip">Partner banks</span><span class="chip">Gemini (India region)</span></div>
+</div>
+
+<!-- ROLLOUT -->
+<div class="full" id="roll">
+  <div class="ftitle"><div class="kicker">ROLLOUT</div><div class="ptitle">Ship small, measure, then go native</div></div>
+  <div class="box phase" id="r1" style="left:120px"><span class="num">Days 1–30</span><h4>Paytm Mini App</h4><p>Our React app ships as-is inside Paytm. “Scam Check” and “Report a problem” entry points. 50k pilot users.</p></div>
+  <div class="box phase" id="r2" style="left:700px"><span class="num">Days 31–60</span><h4>Native warnings</h4><p>Banners in Scan &amp; Pay, collect requests and the passbook, behind a feature flag. A/B test with 100k users and 10k merchants.</p></div>
+  <div class="box phase navy" id="r3" style="left:1280px"><span class="num" style="background:#fff;color:var(--navy)">Day 60</span><h4 style="color:#fff">Decide</h4><p>Go wider only if disputes get 35% faster and warned users stay, with under 1% drop on genuine payments.</p></div>
+</div>
+
+<script>
+  // QR pattern
+  (() => { const q = document.getElementById('qr'); let s = 7;
+    const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+    for (let r = 0; r < 21; r++) for (let c = 0; c < 21; c++) {
+      const fin = (a, b) => (r >= a && r < a + 7 && c >= b && c < b + 7);
+      let on;
+      if (fin(0,0) || fin(0,14) || fin(14,0)) { const rr = r % 14 === r ? r : r - 14, cc = c % 14 === c ? c : c - 14;
+        const R = r < 7 ? r : r - 14, C = c < 7 ? c : c - 14; on = (R === 0 || R === 6 || C === 0 || C === 6) || (R >= 2 && R <= 4 && C >= 2 && C <= 4); }
+      else on = rnd() > .5;
+      const sp = document.createElement('span'); if (!on) sp.className = 'o'; q.appendChild(sp); } })();
+
+  const PANELS = {
+    overview: { k: 'KAVACH INSIDE PAYTM', t: 'Five moments, one trust layer', touch: true },
+    scan: { k: 'TOUCHPOINT 1 OF 5', t: 'Scan & Pay', p: ['Checks the UPI ID, name and amount before the PIN screen', 'Fast rule checks only: no waiting for AI', 'Red warning makes “Don\'t pay” the main button'], api: 'POST /scam/analyze  { inputType: QR_PAYLOAD }' },
+    collect: { k: 'TOUCHPOINT 2 OF 5', t: 'Collect requests', p: ['Shown on the approve screen', 'Says plainly: approving SENDS money', 'Flags requester UPI IDs with fraud reports'], api: 'POST /scam/analyze  { requester UPI ID, amount, note }' },
+    share: { k: 'TOUCHPOINT 3 OF 5', t: 'Share any message', p: ['Android share sheet + “Scam Check” tile', 'Gemini agent reads screenshots, Hindi and Hinglish', 'Verdict and reasons in the user\'s language'], api: 'POST /scam/analyze  { text | imageBase64, language }' },
+    pass: { k: 'TOUCHPOINT 4 OF 5', t: 'Passbook: Report a problem', p: ['UTR, amount and UPI ID filled in from the passbook', 'Right route: NPCI auto-reversal, bank, or 1930', 'One tap to call 1930; ticket with live timeline'], api: 'POST /disputes/analyze  →  /disputes/submit' },
+    p4b: { k: 'TOUCHPOINT 5 OF 5', t: 'Paytm for Business', p: ['“Verify a payment” for shopkeepers', 'Checks the claimed UTR against the settlement ledger', 'Soundbox can announce “payment not received”'], api: 'POST /disputes/analyze  { utr, imageBase64 }' },
+  };
+  const TOUCH = ['Scan & Pay', 'Collect requests', 'Share a message', 'Passbook', 'Paytm for Business'];
+  const K = {
+    go(id) {
+      const cur = document.querySelector('.screen.active');
+      if (cur && cur.id !== id) { cur.classList.remove('active'); cur.classList.add('back'); setTimeout(() => cur.classList.remove('back'), 500); }
+      document.getElementById(id).classList.add('active');
+      document.getElementById('status').className = 'status' + (['s-msg'].includes(id) ? ' dark' : '');
+      if (id === 's-pay') setTimeout(() => document.getElementById('b-pay').classList.add('show'), 700);
+      if (id === 's-collect') { document.getElementById('notif').classList.remove('show'); setTimeout(() => document.getElementById('b-collect').classList.add('show'), 600); }
+      if (id === 's-verdict') document.querySelectorAll('#vsteps li').forEach((li, i) => setTimeout(() => li.classList.add('show'), 700 + i * 650));
+      if (id === 's-dispute') setTimeout(() => document.getElementById('b-dispute').classList.add('show'), 600);
+      if (id === 's-verify') setTimeout(() => { document.getElementById('checking').style.display = 'none';
+        document.getElementById('b-verify').classList.add('show'); setTimeout(() => document.getElementById('sb').classList.add('show'), 900); }, 2200);
+    },
+    reset(id) { document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active', 'back')); document.getElementById(id).classList.add('active');
+      document.getElementById('status').className = 'status' + (id === 's-msg' ? ' dark' : ''); },
+    toast(id) { document.getElementById(id).classList.add('show'); },
+    sheet(id, on) { document.getElementById('bubble').classList.add('sel'); document.getElementById(id).classList.toggle('show', on); },
+    show(id) { document.getElementById(id).style.opacity = 1; },
+    notif() { document.getElementById('notif').classList.add('show'); },
+    hl(id, on = true) { document.getElementById(id).classList.toggle('hl', on); },
+    panel(key, touchOn = -1) {
+      const p = PANELS[key], el = document.getElementById('panel');
+      el.classList.add('fade');
+      setTimeout(() => {
+        let h = `<div class="kicker">${p.k}</div><div class="ptitle">${p.t}</div>`;
+        if (p.touch) h += '<div class="touch">' + TOUCH.map((t, i) => `<div id="tp${i}"><span>${i + 1}</span>${t}</div>`).join('') + '</div>';
+        else h += '<ul class="points">' + p.p.map((x) => `<li>${x}</li>`).join('') + '</ul><div class="api">' + p.api + '</div>';
+        el.innerHTML = h; el.classList.remove('fade');
+      }, 350);
+    },
+    touch(i) { document.getElementById('tp' + i).classList.add('on'); },
+    phone(on) { document.getElementById('phone').classList.toggle('gone', !on); document.getElementById('panel').classList.toggle('fade', !on); },
+    full(id, on) { document.getElementById(id).classList.toggle('show', on); },
+    reveal(id) { document.getElementById(id).classList.add('show'); },
+  };
+  K.panel('overview');
+</script>
+</body>
+</html>

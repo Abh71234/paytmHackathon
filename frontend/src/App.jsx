@@ -49,6 +49,37 @@ function readFileAsBase64(file) {
   });
 }
 
+const ENTITY_LABEL = {
+  vpa: 'UPI ID',
+  payeeName: 'Payee name',
+  amount: 'Amount',
+  note: 'Note',
+  urlOrUri: 'Link',
+};
+
+const SOURCE_LABEL = { PLANNER: 'Rule', MODEL: 'Gemini', POLICY: 'Policy' };
+
+function DecisionTrace({ steps }) {
+  if (!steps || steps.length === 0) return null;
+  return (
+    <details className="trace-box">
+      <summary>How Kavach decided ({steps.length} steps)</summary>
+      <ol className="trace-list">
+        {steps.map((s) => (
+          <li key={s.step}>
+            <span className={`trace-src trace-${s.source.toLowerCase()}`}>
+              {SOURCE_LABEL[s.source] || s.source}
+            </span>
+            <code>{s.tool}</code>
+            {s.input && <span className="trace-input"> ({s.input})</span>}
+            <div className="trace-output">{s.output}</div>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
 function ConsentHint() {
   return (
     <div className="hint-text consent-hint">
@@ -441,13 +472,15 @@ export default function App() {
                       <div className="kv-grid">
                         {Object.entries(scamResult.extractedEntities).map(([k, v]) => (
                           <div key={k} className="kv-item">
-                            <span className="kv-key">{k}</span>
+                            <span className="kv-key">{ENTITY_LABEL[k] || k}</span>
                             <span className="kv-val">{v}</span>
                           </div>
                         ))}
                       </div>
                     </div>
                   )}
+
+                <DecisionTrace steps={scamResult.agentTrace} />
 
                 <div className="action-box">
                   <strong>Recommended Next Step:</strong>
@@ -600,6 +633,8 @@ export default function App() {
                     ))}
                   </div>
                 </div>
+
+                <DecisionTrace steps={disputeResult.agentTrace} />
 
                 <div className="packet-box">
                   <div className="packet-head">

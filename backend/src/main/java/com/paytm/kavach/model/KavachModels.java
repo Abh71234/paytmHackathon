@@ -30,7 +30,21 @@ public final class KavachModels {
             int piiRedactedCount,
             String redactedPreview,
             String analysisMode,
-            String dpdpNotice
+            String dpdpNotice,
+            List<AgentStep> agentTrace
+    ) {}
+
+    /**
+     * One step of the investigation, shown to the user as "how Kavach decided".
+     * source: PLANNER (fixed deterministic step), MODEL (tool the LLM chose to call),
+     * POLICY (final deterministic decision).
+     */
+    public record AgentStep(
+            int step,
+            String source,
+            String tool,
+            String input,
+            String output
     ) {}
 
     public record MockTransaction(
@@ -78,7 +92,8 @@ public final class KavachModels {
             String npciDisputeDraft,
             String cyber1930Summary,
             int piiRedactedCount,
-            String analysisMode
+            String analysisMode,
+            List<AgentStep> agentTrace
     ) {}
 
     public record DisputeSubmitRequest(
