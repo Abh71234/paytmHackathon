@@ -1,6 +1,5 @@
 package com.paytm.kavach.service;
 
-import com.paytm.kavach.model.KavachModels.ScamAnalyzeResponse;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -25,22 +24,49 @@ public class HeuristicScamEngine {
     private static final Pattern VPA_PATTERN = Pattern.compile("\\b[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9]{2,}\\b");
     private static final Pattern AMOUNT_PATTERN = Pattern.compile("(?:₹|rs\\.?|inr)\\s*([0-9,]+(?:\\.\\d{1,2})?)", Pattern.CASE_INSENSITIVE);
 
-    public ScamAnalyzeResponse analyze(
-            String inputType,
-            String rawText,
-            String redactedText,
-            int piiRedactedCount,
-            String language,
-            boolean hasImage
-    ) {
+    /** Deterministic result of scanning one piece of text for scam patterns. */
+    public record PatternScan(int score, String category, List<String> signals, Map<String, String> entities) {
+
+        public String level() {
+            return levelForScore(score);
+        }
+    }
+
+    public static final String NO_SIGNAL = "No Immediate Fraud Signal";
+
+    public static String levelForScore(int score) {
+        return score >= 65 ? "HIGH_RISK" : (score >= 35 ? "CAUTION" : "SAFE");
+    }
+
+    private static final String[] PIN_TRAP_PHRASES = {
+            "enter upi pin", "enter your upi pin", "enter your pin", "pin daalo", "pin enter", "pin to receive",
+            "approve to receive", "paise pane", "claim refund", "cashback receive", "scan to receive"};
+    private static final String[] RECEIVE_INTENT = {
+            "receive", "cashback", "refund", "prize", "milenge", "aa jayenge", "credit"};
+    private static final String[] FEAR_TERMS = {
+            "kyc", "account block", "account suspended", "pan update", "sim block", "electricity disconnect", "bijli",
+            "customs", "digital arrest", "trai", "police case", "cbi", "will be disconnected", "will be blocked",
+            "will be suspended", "will be deactivated"};
+    private static final String[] CREDENTIAL_TERMS = {"otp", "cvv", "mpin", "card number", "share code"};
+    private static final String[] CREDENTIAL_WARNINGS = {"do not share", "don't share", "dont share", "never share", "never ask", "never asks"};
+    private static final String[] REWARD_TERMS = {
+            "lottery", "winner", "prize", "lucky draw", "part time job", "task complete", "telegram", "double money"};
+    private static final String[] CALL_TO_ACTION = {
+            "call", "press", "pay", "fee", "send", "click", "download", "contact", "join", "install", "update"};
+    private static final Pattern PHONE_NUMBER = Pattern.compile("(?:\\+91[\\s-]?)?\\b[6-9]\\d{9}\\b");
+
+    /**
+     * Scans text for scam patterns. Pure function: the same text always gives the same result.
+     * Score starts at 10; each rule adds weight; 65+ is HIGH_RISK, 35+ is CAUTION.
+     */
+    public PatternScan scan(String rawText) {
         String text = rawText == null ? "" : rawText.trim();
         String lower = text.toLowerCase(Locale.ROOT);
-        String lang = normalizeLang(language);
 
         int score = 10;
         List<String> redFlags = new ArrayList<>();
         Map<String, String> entities = new LinkedHashMap<>();
-        String category = "No Immediate Fraud Signal";
+        String category = NO_SIGNAL;
 
         extractEntities(text, entities);
 
@@ -50,18 +76,25 @@ public class HeuristicScamEngine {
             category = upi.suspicious() ? "Suspicious UPI Collect / QR Payload" : "Standard UPI Payment Request";
         }
 
-        if (containsAny(lower, "enter upi pin", "pin daalo", "pin enter", "pin to receive", "approve to receive", "paise pane", "claim refund", "cashback receive", "scan to receive")) {
+        boolean pinTrap = containsAny(lower, PIN_TRAP_PHRASES)
+                || (containsAny(lower, "upi pin") && containsAny(lower, RECEIVE_INTENT));
+        if (pinTrap) {
             score += 55;
             category = "UPI PIN / Collect Request Trap";
             redFlags.add("Claims you need to enter UPI PIN or approve a request to RECEIVE money (UPI PIN is only ever needed to SEND money).");
         }
 
-        if (containsAny(lower, "kyc", "account block", "account suspended", "pan update", "sim block", "electricity disconnect", "bijli", "customs", "digital arrest", "trai", "police case")) {
+        int fearTerms = countMatches(lower, FEAR_TERMS);
+        if (fearTerms > 0) {
             score += 48;
             if (isUnclassified(category)) {
                 category = "Urgency & Impersonation Phishing";
             }
             redFlags.add("Uses artificial urgency or fear (KYC block, utility cut-off, or authority impersonation) to force quick action.");
+        }
+        if (fearTerms >= 2) {
+            score += 15;
+            redFlags.add("Stacks several threats at once (e.g. customs + arrest), a common pressure tactic.");
         }
 
         if (containsAny(lower, ".apk", "anydesk", "teamviewer", "quicksupport", "rustdesk", "screen share")) {
@@ -78,21 +111,25 @@ public class HeuristicScamEngine {
             redFlags.add("Contains shortened or lookalike domain outside official paytm.com / paytm.in infrastructure.");
         }
 
-        if (containsAny(lower, "otp", "cvv", "mpin", "card number", "share code")) {
+        // A genuine OTP SMS says "do not share"; a scam asks you to share it.
+        if (containsAny(lower, CREDENTIAL_TERMS) && !containsAny(lower, CREDENTIAL_WARNINGS)) {
             score += 38;
             redFlags.add("Requests confidential credentials (OTP, MPIN, or CVV) that genuine Paytm or bank support never asks for.");
         }
 
-        if (containsAny(lower, "lottery", "winner", "prize", "lucky draw", "part time job", "task complete", "telegram", "double money")) {
+        boolean reward = containsAny(lower, REWARD_TERMS);
+        if (reward) {
             score += 42;
             category = "Advance-Fee / Task Fraud";
             redFlags.add("Promises guaranteed rewards, job payouts, or lottery winnings—classic advance-fee / Telegram task scam pattern.");
         }
 
-        if (hasImage && text.isBlank()) {
-            score = 52;
-            category = "Screenshot / QR Uploaded (Offline Heuristic Mode)";
-            redFlags.add("Image uploaded without a live Gemini API key configured. Enable Gemini API key in Settings for full pixel/OCR verification of fake Paytm screenshots, or paste the QR/SMS text.");
+        boolean pressure = fearTerms > 0 || reward;
+        boolean demandsAction = containsAny(lower, CALL_TO_ACTION) || PHONE_NUMBER.matcher(text).find()
+                || entities.containsKey("urlOrUri");
+        if (pressure && demandsAction) {
+            score += 15;
+            redFlags.add("Pairs the threat or reward with an instruction to act now (call a number, click, pay a fee or install).");
         }
 
         if (isUnclassified(category) && entities.containsKey("vpa")) {
@@ -102,34 +139,25 @@ public class HeuristicScamEngine {
                 score += 45;
                 category = "Impersonation UPI Handle";
                 redFlags.add("UPI handle (" + entities.get("vpa") + ") impersonates customer support/refunds. Official refunds never arrive via manual support VPAs.");
-            } else if (redFlags.isEmpty()) {
-                redFlags.add("No known phishing keywords or lookalike URLs detected in text. Still verify payee name before entering UPI PIN.");
             }
-        } else if (redFlags.isEmpty()) {
-            redFlags.add("No phishing links, urgency cues, or credential traps detected.");
         }
 
         score = Math.min(99, Math.max(5, score));
-        String riskLevel = score >= 65 ? "HIGH_RISK" : (score >= 35 ? "CAUTION" : "SAFE");
+        return new PatternScan(score, category, List.copyOf(redFlags), Map.copyOf(new LinkedHashMap<>(entities)));
+    }
 
-        String headline = buildHeadline(riskLevel, category, lang);
-        String explanation = buildExplanation(riskLevel, category, redFlags, entities, lang);
-        String action = buildRecommendedAction(riskLevel, lang);
+    /** Localised headline / explanation / next step for a decided risk level. */
+    public String headline(String riskLevel, String category, String language) {
+        return buildHeadline(riskLevel, category, normalizeLang(language));
+    }
 
-        return new ScamAnalyzeResponse(
-                riskLevel,
-                score,
-                category,
-                headline,
-                explanation,
-                redFlags,
-                entities,
-                action,
-                piiRedactedCount,
-                redactedText,
-                hasImage ? "KAVACH_LOCAL_ENGINE (Add Gemini Key for Vision OCR)" : "KAVACH_LOCAL_ENGINE",
-                "DPDP Privacy Shield: " + piiRedactedCount + " sensitive PII token(s) masked locally."
-        );
+    public String explanation(String riskLevel, String category, List<String> redFlags, Map<String, String> entities, String language) {
+        List<String> flags = redFlags.isEmpty() ? List.of("Verify the payee before paying.") : redFlags;
+        return buildExplanation(riskLevel, category, flags, entities, normalizeLang(language));
+    }
+
+    public String recommendedAction(String riskLevel, String language) {
+        return buildRecommendedAction(riskLevel, normalizeLang(language));
     }
 
     private record UpiFindings(int score, boolean suspicious) {}
@@ -300,7 +328,17 @@ public class HeuristicScamEngine {
     }
 
     private boolean isUnclassified(String category) {
-        return category.equals("No Immediate Fraud Signal") || category.equals("Standard UPI Payment Request");
+        return category.equals(NO_SIGNAL) || category.equals("Standard UPI Payment Request");
+    }
+
+    private int countMatches(String haystack, String... keywords) {
+        int n = 0;
+        for (String k : keywords) {
+            if (KeywordMatcher.containsAny(haystack, k)) {
+                n++;
+            }
+        }
+        return n;
     }
 
     private String normalizeLang(String language) {

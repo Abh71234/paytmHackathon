@@ -34,9 +34,9 @@
 
 ## Slide 4: Functional Prototype Architecture (Live Demo Ready)
 - **Deployment:** Single Docker service on Render — React UI and Spring Boot API served from one URL (local dev: `localhost:5173` + `localhost:8080`).
-- **Backend:** Spring Boot 3.4 (Java 21) REST API with 26 JUnit/MockMvc tests
+- **Backend:** Spring Boot 3.4 (Java 21) REST API with 39 JUnit/MockMvc tests + an eval suite
   - `PiiRedactorService`: Locally masks Aadhaar, PAN, Indian mobile numbers, and account numbers in text **before** LLM calls (DPDP Act data minimization), while keeping UPI UTRs usable.
-  - `ScamAnalyzerService` + `GeminiClientService`: Live multimodal Gemini (`gemini-3.5-flash`) analysis with deterministic `HeuristicScamEngine` offline fallback.
+  - `ScamAnalyzerService` / `DisputeService` + `AgentRunner`: Gemini (`gemini-3.5-flash`) function-calling agent over 7 deterministic tools (UPI ID check, link check, passbook lookup, pattern scan…); a deterministic policy makes the final call from tool evidence, and the same tools run without the model when Gemini is off.
   - `DisputeService`: NPCI UDIR / RBI TAT / 1930 classifier, evidence extractor, and ticket tracker.
   - Guardrails: per-user rate limits, an hourly cap on Gemini calls, upload size and image-type checks.
 - **Frontend:** React + Vite
@@ -84,7 +84,7 @@
 - **Key Risks & Mitigations:**
   1. *False-positive checkout friction* → Soft amber education nudges for uncertain cases; hard red warnings reserved for high-confidence traps (<1% drop guardrail).
   2. *Adversarial scammer phrasing* → Weekly feedback loop from 1930/support tickets into prompt & heuristic updates.
-  3. *LLM latency / outage* → Instant deterministic fallback engine (`HeuristicScamEngine`) keeps protection running when the model is slow, rate-limited or down.
+  3. *LLM latency / outage / hallucination* → The planner's deterministic tool calls and policy answer on their own when the model is slow, rate-limited or down, and the model can never lower a verdict the evidence supports.
 
 ---
 

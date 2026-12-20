@@ -9,13 +9,13 @@ import java.util.regex.Pattern;
  * match "footprint". Boundaries are only enforced on sides where the keyword starts or
  * ends with a letter or digit, so ".apk" still matches "Support.apk".
  */
-final class KeywordMatcher {
+public final class KeywordMatcher {
 
     private static final Map<String, Pattern> CACHE = new ConcurrentHashMap<>();
 
     private KeywordMatcher() {}
 
-    static boolean containsAny(String haystack, String... keywords) {
+    public static boolean containsAny(String haystack, String... keywords) {
         if (haystack == null || haystack.isEmpty()) {
             return false;
         }

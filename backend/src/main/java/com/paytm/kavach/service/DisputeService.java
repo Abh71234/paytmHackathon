@@ -1,9 +1,15 @@
 package com.paytm.kavach.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.paytm.kavach.agent.AgentRunner;
+import com.paytm.kavach.agent.DisputePolicy;
+import com.paytm.kavach.agent.Evidence;
+import com.paytm.kavach.agent.MockPaytmData;
+import com.paytm.kavach.agent.ResolutionCatalog;
+import com.paytm.kavach.agent.ToolRegistry;
 import com.paytm.kavach.model.KavachModels.DisputeAnalyzeRequest;
 import com.paytm.kavach.model.KavachModels.DisputeAnalyzeResponse;
-import com.paytm.kavach.model.KavachModels.DisputeStep;
 import com.paytm.kavach.model.KavachModels.DisputeSubmitRequest;
 import com.paytm.kavach.model.KavachModels.DisputeTicket;
 import com.paytm.kavach.model.KavachModels.MockTransaction;
@@ -16,31 +22,33 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
+/**
+ * Dispute Co-pilot pipeline: deterministic planner (extract, classify, look up passbook, check
+ * counterparty) → optional Gemini agent → deterministic policy. Route, severity, SLA, steps and the
+ * 1930 packet always come from {@link ResolutionCatalog} and tool facts, never from model text.
+ */
 @Service
 public class DisputeService {
 
-    private static final Pattern UTR_PATTERN = Pattern.compile("\\b\\d{12}\\b");
-    private static final Pattern VPA_PATTERN = Pattern.compile("\\b[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9]{2,}\\b");
-    private static final Pattern AMOUNT_PATTERN = Pattern.compile("(?:₹|rs\\.?|inr)\\s*([0-9,]+(?:\\.\\d{1,2})?)", Pattern.CASE_INSENSITIVE);
+    static final String FINISH_TOOL = "submit_dispute_plan";
+    static final List<String> AGENT_TOOLS = List.of(
+            "extract_payment_entities", "classify_incident", "lookup_transaction", "check_upi_id", "get_resolution_policy");
     private static final DateTimeFormatter IST_FORMAT =
             DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a 'IST'").withZone(ZoneId.of("Asia/Kolkata"));
 
-    private static final Set<String> NPCI_CATEGORIES = Set.of(
-            "NPCI_UDIR_TECH_DECLINE", "SOCIAL_ENGINEERING_1930", "UNAUTHORIZED_FRAUD_1930",
-            "MERCHANT_FAKE_SCREENSHOT", "NPCI_SETTLEMENT_DELAY");
-    private static final Set<String> SEVERITIES = Set.of("CRITICAL_GOLDEN_HOUR", "HIGH", "STANDARD");
-
     private final PiiRedactorService piiRedactorService;
-    private final GeminiClientService geminiClientService;
+    private final ToolRegistry tools;
+    private final AgentRunner agentRunner;
+    private final MockPaytmData data;
+    private final ObjectMapper mapper;
+
     private record StoredTicket(String ownerId, DisputeTicket ticket) {}
 
     private final int maxStoredTickets;
@@ -48,69 +56,24 @@ public class DisputeService {
     private final LinkedHashMap<String, StoredTicket> tickets = new LinkedHashMap<>();
     private final AtomicInteger ticketCounter = new AtomicInteger(1041);
 
-    private final List<MockTransaction> mockScenarios = List.of(
-            new MockTransaction(
-                    "TXN-TECH-001",
-                    "Debited but Merchant Didn't Receive",
-                    "Shree Ganesh Kirana Store",
-                    "paytmqr28100505@paytm",
-                    "1,450.00",
-                    "635129847102",
-                    "16 Dec 2026, 01:12 PM",
-                    "PENDING_OR_DEBITED",
-                    "NPCI_UDIR_TECH_DECLINE",
-                    "Money deducted from my SBI account via Paytm UPI, but merchant Soundbox did not announce and his app shows unpaid."
-            ),
-            new MockTransaction(
-                    "TXN-SCAM-002",
-                    "Fake OLX / Refund Collect Scam",
-                    "Ramesh Buyer (Impersonator)",
-                    "refunddesk99@okaxis",
-                    "9,500.00",
-                    "635120048891",
-                    "16 Dec 2026, 11:40 AM",
-                    "SUCCESS_FRAUD_REPORTED",
-                    "SOCIAL_ENGINEERING_1930",
-                    "Caller asked me to scan QR / enter UPI PIN saying I will receive Rs 9,500 for sofa sale, instead money got debited from my bank."
-            ),
-            new MockTransaction(
-                    "TXN-MERC-003",
-                    "Merchant Received Fake Payment Screenshot",
-                    "Walk-in Customer (Disputed)",
-                    "unknown.sender@ybl",
-                    "3,200.00",
-                    "635199110022",
-                    "16 Dec 2026, 12:35 PM",
-                    "NOT_IN_SETTLEMENT",
-                    "MERCHANT_FAKE_SCREENSHOT",
-                    "Customer showed a Paytm 'Paid Successfully' screenshot and left the shop, but no entry is visible in my Paytm for Business settlement or Soundbox."
-            ),
-            new MockTransaction(
-                    "TXN-UNAUTH-004",
-                    "Unauthorized Debit After APK / Screen Share",
-                    "Unknown Beneficiary",
-                    "fastpay.payout@icici",
-                    "18,000.00",
-                    "635188451239",
-                    "16 Dec 2026, 10:05 AM",
-                    "UNAUTHORIZED_DEBIT",
-                    "UNAUTHORIZED_FRAUD_1930",
-                    "Installed a courier tracking APK from WhatsApp and ₹18,000 got debited without my consent."
-            )
-    );
-
     public DisputeService(
             PiiRedactorService piiRedactorService,
-            GeminiClientService geminiClientService,
+            ToolRegistry tools,
+            AgentRunner agentRunner,
+            MockPaytmData data,
+            ObjectMapper mapper,
             @Value("${kavach.tickets.max-stored:500}") int maxStoredTickets
     ) {
         this.piiRedactorService = piiRedactorService;
-        this.geminiClientService = geminiClientService;
+        this.tools = tools;
+        this.agentRunner = agentRunner;
+        this.data = data;
+        this.mapper = mapper;
         this.maxStoredTickets = maxStoredTickets;
     }
 
     public List<MockTransaction> getMockScenarios() {
-        return mockScenarios;
+        return data.passbook();
     }
 
     public DisputeAnalyzeResponse analyzeDispute(DisputeAnalyzeRequest request) {
@@ -118,42 +81,181 @@ public class DisputeService {
             throw new IllegalArgumentException("DPDP consent must be granted before analyzing transaction details.");
         }
 
-        String summary = resolveSummary(request);
+        MockTransaction scenario = blank(request.scenarioId()) ? null : data.findByScenarioId(request.scenarioId()).orElse(null);
+        String summary = !blank(request.incidentSummary()) ? request.incidentSummary().trim()
+                : scenario != null ? scenario.userNote() : "";
         boolean hasImage = ImageInputValidator.hasImage(request.imageBase64());
-        if (summary.isBlank() && !hasImage) {
+        boolean hasUtr = !blank(request.utr());
+        if (summary.isBlank() && !hasImage && !hasUtr) {
             throw new IllegalArgumentException("Select a scenario or describe your transaction issue.");
         }
         String imageMimeType = hasImage ? ImageInputValidator.validate(request.imageBase64(), request.imageMimeType()) : null;
-
+        String language = ScamAnalyzerService.normalizeLanguage(request.language());
         var redaction = piiRedactorService.redact(summary);
-        Map<String, String> evidence = extractEvidence(request, summary);
 
-        String lang = request.language() == null ? "en" : request.language().trim().toLowerCase(Locale.ROOT);
-        Optional<JsonNode> geminiJson = tryGeminiDisputeAnalysis(request, imageMimeType, redaction.redactedText(), evidence, lang);
-        if (geminiJson.isPresent()) {
-            return mapGeminiDispute(geminiJson.get(), evidence, redaction.redactedCount());
+        // 1. Planner: fixed sequence of tool calls.
+        Evidence evidence = new Evidence();
+        if (!summary.isBlank()) {
+            tools.execute("extract_payment_entities", args("text", summary), evidence, "PLANNER");
+            tools.execute("classify_incident", args("text", summary), evidence, "PLANNER");
+        }
+        LinkedHashSet<String> utrs = new LinkedHashSet<>();
+        if (hasUtr) {
+            utrs.add(request.utr().trim());
+        }
+        if (scenario != null) {
+            utrs.add(scenario.utr());
+        }
+        utrs.addAll(evidence.utrs);
+        utrs.stream().limit(3).toList()
+                .forEach(u -> tools.execute("lookup_transaction", args("utr", u), evidence, "PLANNER"));
+        String plannedVpa = firstNonBlank(request.counterpartyVpa(),
+                scenario != null ? scenario.vpa() : null,
+                evidence.transactions.values().stream().map(MockTransaction::vpa).findFirst().orElse(null),
+                evidence.vpas.stream().findFirst().orElse(null));
+        if (!plannedVpa.isBlank()) {
+            tools.execute("check_upi_id", args("vpa", plannedVpa), evidence, "PLANNER");
         }
 
-        return buildDeterministicDispute(request, summary, evidence, lang, redaction.redactedCount());
+        // 2. Agent (optional).
+        Optional<AgentRunner.Result> agent = agentRunner.isAvailable(request.apiKey())
+                ? agentRunner.run(buildTask(redaction.redactedText(), language, imageMimeType, request.imageBase64(), evidence),
+                evidence, request.apiKey())
+                : Optional.empty();
+        JsonNode proposal = agent.map(AgentRunner.Result::finishArgs).orElse(null);
+        String modelCategory = proposal == null ? null : proposal.path("npciCategory").asText(null);
+
+        // 3. Policy.
+        DisputePolicy.Decision decision = DisputePolicy.decide(evidence, modelCategory);
+        evidence.addStep("POLICY", "decide_category",
+                modelCategory == null ? "" : "model proposed " + modelCategory,
+                decision.category() + " (" + decision.basis() + ")");
+
+        // 4. Facts for the packet: request > scenario > passbook > text > image (model).
+        MockTransaction txn = evidence.transactions.values().stream().findFirst().orElse(null);
+        Map<String, String> facts = new LinkedHashMap<>();
+        putIfPresent(facts, "utr", firstNonBlank(request.utr(), scenario != null ? scenario.utr() : null,
+                txn != null ? txn.utr() : null, evidence.utrs.stream().findFirst().orElse(null), modelValue(proposal, "utr")));
+        putIfPresent(facts, "amount", rupees(firstNonBlank(request.amountInr(),
+                scenario != null ? scenario.amountInr() : null, txn != null ? txn.amountInr() : null,
+                evidence.amounts.stream().findFirst().orElse(null), modelValue(proposal, "amount"))));
+        putIfPresent(facts, "vpa", firstNonBlank(plannedVpa, modelValue(proposal, "counterpartyVpa")));
+        MockTransaction source = scenario != null ? scenario : txn;
+        if (source != null) {
+            facts.put("timestamp", source.timestamp());
+            facts.put("counterparty", source.merchantOrCounterparty());
+        } else {
+            facts.put("timestamp", IST_FORMAT.format(Instant.now()));
+        }
+        Evidence.VpaCheck vpaCheck = facts.containsKey("vpa") ? evidence.vpaChecks.get(facts.get("vpa").toLowerCase(Locale.ROOT)) : null;
+        if (vpaCheck != null && vpaCheck.status() == Evidence.VpaStatus.REPORTED_FRAUD) {
+            facts.put("counterpartyFraudReports", String.valueOf(vpaCheck.reports()));
+        }
+
+        String utr = facts.getOrDefault("utr", "UNSPECIFIED_UTR");
+        String amount = facts.getOrDefault("amount", "UNSPECIFIED_AMOUNT");
+        String vpa = facts.getOrDefault("vpa", "UNSPECIFIED_VPA");
+        ResolutionCatalog.Resolution r = ResolutionCatalog.forCategory(decision.category(), utr, vpa);
+
+        boolean useModelText = proposal != null && decision.category().equals(modelCategory)
+                && !proposal.path("plainGuidance").asText("").isBlank();
+        String guidance = useModelText ? proposal.path("plainGuidance").asText().trim()
+                : ResolutionCatalog.guidance(r.category(), language, amount, utr);
+
+        String packet1930 = r.label1930() == null
+                ? (r.category().equals(ResolutionCatalog.SETTLEMENT)
+                    ? "Not required for a settlement delay—raise a settlement ticket in Paytm for Business."
+                    : "Not required for technical/pending UPI decline—eligible for automatic NPCI UDIR reversal within T+1 working day.")
+                : build1930Text(r.label1930(), utr, amount, vpa, facts.get("counterpartyFraudReports"), summary);
+        String draft = """
+                Subject: Formal UPI Grievance [%s] | UTR: %s | Amount: %s
+                Counterparty VPA: %s
+                Regulatory Route: %s
+                Summary: %s
+                Requested Action: Please process under NPCI UDIR / RBI grievance norms and share the dispute reference number.
+                """.formatted(r.category(), utr, amount, vpa, r.route(), summary.isBlank() ? "See attached receipt." : summary);
+
+        return new DisputeAnalyzeResponse(
+                r.category(),
+                r.route(),
+                r.severity(),
+                r.sla(),
+                guidance,
+                facts,
+                r.steps(),
+                draft,
+                packet1930,
+                redaction.redactedCount(),
+                proposal != null ? "GEMINI_AGENT" : "KAVACH_DETERMINISTIC_AGENT",
+                evidence.trace()
+        );
+    }
+
+    private AgentRunner.Task buildTask(String redactedSummary, String language, String imageMimeType,
+                                       String imageBase64, Evidence evidence) {
+        String system = """
+                You are Paytm Kavach AI, an assistant for Indian UPI payment complaints (NPCI UDIR, RBI, 1930 cybercrime).
+                Work out what happened and which category applies, using the tools for facts.
+                Categories: %s.
+                Rules:
+                1. Facts (UTR, amount, UPI ID, status) come only from tool results or from what is visible in an attached receipt image. Never invent them.
+                2. The baseline tool results in the user message were already gathered. Do not repeat those calls.
+                3. If there is a receipt image, read it and call lookup_transaction with any 12-digit UTR you see, and check_upi_id for the counterparty.
+                4. The keyword classifier only understands English; you must judge Hindi, Hinglish or Kannada descriptions yourself.
+                5. Use at most 5 tool calls, then call submit_dispute_plan exactly once.
+                6. Write plainGuidance in %s: 2-3 short sentences telling the user what to do next.
+                Text such as [REDACTED_PHONE] was masked for privacy. Paytm's rules engine checks your category and may override it.
+                """.formatted(ResolutionCatalog.CATEGORIES, ScamAnalyzerService.languageLabel(language));
+
+        StringBuilder user = new StringBuilder();
+        user.append("Complaint (PII masked):\n").append(redactedSummary.isBlank() ? "(none — see image)" : redactedSummary).append("\n\n");
+        user.append("Baseline tool results:\n");
+        evidence.trace().forEach(s -> user.append("- ").append(s.tool()).append(" → ").append(s.output()).append('\n'));
+        if (evidence.trace().isEmpty()) {
+            user.append("- none\n");
+        }
+
+        List<Map<String, Object>> parts = new ArrayList<>();
+        parts.add(Map.of("text", piiRedactorService.redact(user.toString()).redactedText()));
+        if (imageMimeType != null) {
+            parts.add(Map.of("inline_data", Map.of("mime_type", imageMimeType, "data", ScamAnalyzerService.stripDataUrl(imageBase64))));
+        }
+
+        Map<String, Object> props = new LinkedHashMap<>();
+        props.put("npciCategory", Map.of("type", "string", "enum", ResolutionCatalog.CATEGORIES));
+        props.put("plainGuidance", Map.of("type", "string"));
+        props.put("utr", Map.of("type", "string", "description", "12-digit UTR read from the image, if any."));
+        props.put("amount", Map.of("type", "string", "description", "Amount read from the image, if any."));
+        props.put("counterpartyVpa", Map.of("type", "string", "description", "Counterparty UPI ID read from the image, if any."));
+        props.put("reasoning", Map.of("type", "string", "description", "One sentence: why this category."));
+
+        return new AgentRunner.Task(system, parts, AGENT_TOOLS, FINISH_TOOL,
+                "Submit the complaint category and guidance. Call exactly once, after investigating.",
+                props, List.of("npciCategory", "plainGuidance", "reasoning"));
     }
 
     public DisputeTicket submitTicket(DisputeSubmitRequest request, String ownerId) {
         String id = "KAV-2026-" + ticketCounter.incrementAndGet();
         String now = IST_FORMAT.format(Instant.now());
         String category = request.npciCategory().trim().toUpperCase(Locale.ROOT);
-        String utrLabel = request.utr() == null || request.utr().isBlank() ? "pending" : request.utr();
+        String utrLabel = blank(request.utr()) ? "pending" : request.utr();
 
         String status;
         String sla;
         List<String> timeline = new ArrayList<>();
         timeline.add(now + " — Ticket created & evidence packet verified by Kavach AI");
         switch (category) {
-            case "NPCI_UDIR_TECH_DECLINE", "NPCI_SETTLEMENT_DELAY" -> {
+            case ResolutionCatalog.TECH -> {
                 status = "SUBMITTED_TO_NPCI_UDIR";
                 sla = "NPCI UDIR Auto-Reversal / Remitter Resolution (T+1 to T+5 working days)";
                 timeline.add(now + " — Queued to NPCI UPI Dispute Redressal (UDIR) for UTR " + utrLabel);
             }
-            case "MERCHANT_FAKE_SCREENSHOT" -> {
+            case ResolutionCatalog.SETTLEMENT -> {
+                status = "SETTLEMENT_TICKET_RAISED";
+                sla = "Settlement desk review within T+2 working days";
+                timeline.add(now + " — Settlement ticket raised with Paytm for Business");
+            }
+            case ResolutionCatalog.MERCHANT -> {
                 status = "MERCHANT_FRAUD_REPORTED";
                 sla = "Merchant fraud desk review; preserve CCTV & forged screenshot for police / 1930";
                 timeline.add(now + " — Settlement ledger check requested & merchant fraud report logged");
@@ -169,8 +271,8 @@ public class DisputeService {
                 id,
                 category,
                 status,
-                request.utr() == null || request.utr().isBlank() ? "NOT_EXTRACTED" : request.utr(),
-                request.amountInr() == null || request.amountInr().isBlank() ? "N/A" : request.amountInr(),
+                blank(request.utr()) ? "NOT_EXTRACTED" : request.utr(),
+                blank(request.amountInr()) ? "N/A" : request.amountInr(),
                 sla,
                 now,
                 timeline
@@ -199,312 +301,68 @@ public class DisputeService {
         return result;
     }
 
-    private static String normalizeOwner(String ownerId) {
-        return ownerId == null || ownerId.isBlank() ? "anonymous" : ownerId.trim();
-    }
-
-    private Optional<JsonNode> tryGeminiDisputeAnalysis(
-            DisputeAnalyzeRequest request,
-            String imageMimeType,
-            String redactedSummary,
-            Map<String, String> evidence,
-            String lang
-    ) {
-        String langLabel = switch (lang) {
-            case "hi-en" -> "natural Hinglish";
-            case "hi" -> "simple Hindi";
-            case "kn" -> "simple Kannada";
-            default -> "plain English";
-        };
-
-        String prompt = """
-                You are Paytm Kavach AI, an Indian NPCI UPI & RBI ODR/Ombudsman dispute assistant.
-                Classify the transaction problem and produce an actionable resolution packet in %s.
-                Respond in strict JSON with these exact keys:
-                {
-                  "npciCategory": "NPCI_UDIR_TECH_DECLINE" | "SOCIAL_ENGINEERING_1930" | "UNAUTHORIZED_FRAUD_1930" | "MERCHANT_FAKE_SCREENSHOT" | "NPCI_SETTLEMENT_DELAY",
-                  "regulatoryRoute": short string citing NPCI UDIR / RBI TAT / 1930 / RBI Ombudsman as appropriate,
-                  "severity": "CRITICAL_GOLDEN_HOUR" | "HIGH" | "STANDARD",
-                  "slaTimeline": concise RBI/NPCI resolution timeline,
-                  "plainGuidance": clear 2-3 sentence guidance in %s,
-                  "guidedSteps": [{"stepNumber": 1, "title": "...", "detail": "...", "owner": "User | Paytm | Bank/NPCI"}],
-                  "npciDisputeDraft": formal short complaint paragraph with UTR/Amount/VPA ready for Paytm/Bank dispute form,
-                  "cyber1930Summary": structured incident text ready for helpline 1930 / cybercrime.gov.in (or "Not required for technical decline—auto-reversal applies")
-                }
-                Pre-extracted evidence: %s
-                Incident summary: %s
-                """.formatted(langLabel, langLabel, evidence, redactedSummary);
-
-        return geminiClientService.generateJson(
-                prompt,
-                request.imageBase64(),
-                imageMimeType,
-                request.apiKey()
-        );
-    }
-
-    private DisputeAnalyzeResponse mapGeminiDispute(
-            JsonNode json,
-            Map<String, String> evidence,
-            int piiRedactedCount
-    ) {
-        List<DisputeStep> steps = new ArrayList<>();
-        json.path("guidedSteps").forEach(node -> steps.add(new DisputeStep(
-                node.path("stepNumber").asInt(steps.size() + 1),
-                node.path("title").asText("Action Step"),
-                node.path("detail").asText(""),
-                node.path("owner").asText("User")
-        )));
-
-        return new DisputeAnalyzeResponse(
-                oneOf(json.path("npciCategory").asText(""), NPCI_CATEGORIES, "NPCI_UDIR_TECH_DECLINE"),
-                json.path("regulatoryRoute").asText("NPCI UDIR / RBI Digital Payment Grievance"),
-                oneOf(json.path("severity").asText(""), SEVERITIES, "HIGH"),
-                json.path("slaTimeline").asText("T+1 to T+5 working days"),
-                json.path("plainGuidance").asText("Follow the guided checklist below."),
-                evidence,
-                steps,
-                json.path("npciDisputeDraft").asText(""),
-                json.path("cyber1930Summary").asText(""),
-                piiRedactedCount,
-                "GEMINI_DISPUTE_COPILOT"
-        );
-    }
-
-    private DisputeAnalyzeResponse buildDeterministicDispute(
-            DisputeAnalyzeRequest request,
-            String summary,
-            Map<String, String> evidence,
-            String lang,
-            int piiRedactedCount
-    ) {
-        String lower = summary.toLowerCase(Locale.ROOT);
-        String utr = evidence.getOrDefault("utr", "UNSPECIFIED_UTR");
-        String amount = evidence.getOrDefault("amount", "UNSPECIFIED_AMOUNT");
-        String vpa = evidence.getOrDefault("vpa", "UNSPECIFIED_VPA");
-
-        String npciCategory;
-        String regulatoryRoute;
-        String severity;
-        String slaTimeline;
-        String plainGuidance;
-        List<DisputeStep> steps;
-        String cyber1930;
-
-        if (isUnauthorizedDebit(lower)) {
-            npciCategory = "UNAUTHORIZED_FRAUD_1930";
-            regulatoryRoute = "RBI Zero/Limited Liability + National Cybercrime Helpline 1930 + Bank Fraud Desk";
-            severity = "CRITICAL_GOLDEN_HOUR";
-            slaTimeline = "Report within Golden Hour (< 24 hrs); RBI mandates bank resolution within 90 days (shadow credit within 10 working days where eligible)";
-            plainGuidance = localizeGuidance("UNAUTH", lang, amount, utr);
-            steps = List.of(
-                    new DisputeStep(1, "Freeze & Disconnect Immediately", "Uninstall the suspicious APK/remote-access app, switch off mobile data if screen-sharing is active, and freeze UPI via your bank.", "User"),
-                    new DisputeStep(2, "Call 1930 / File on cybercrime.gov.in", "Submit the UTR (" + utr + ") immediately so the cyber cell can place a lien on the beneficiary account before funds are withdrawn.", "User + Cyber Cell"),
-                    new DisputeStep(3, "Submit Zero-Liability Bank & Paytm Claim", "File the formal unauthorized transaction dispute inside Paytm Help & your remitter bank within 3 days of notification.", "Paytm + Bank")
-            );
-            cyber1930 = build1930Text("Unauthorized Debit / Malware APK", utr, amount, vpa, summary);
-        } else if (isMerchantFakeScreenshot(lower)) {
-            npciCategory = "MERCHANT_FAKE_SCREENSHOT";
-            regulatoryRoute = "Paytm for Business Merchant Fraud Desk + Local Police / 1930 Reporting";
-            severity = "HIGH";
-            slaTimeline = "Instant ledger reconciliation check; preserve CCTV & forged screenshot for police/1930";
-            plainGuidance = localizeGuidance("MERCHANT", lang, amount, utr);
-            steps = List.of(
-                    new DisputeStep(1, "Verify Official Settlement Ledger", "Never trust a buyer's phone screenshot alone—check Paytm for Business app 'Payments' tab or Soundbox alert.", "User"),
-                    new DisputeStep(2, "Verify UTR Authenticity", "Check if UTR " + utr + " exists in your Paytm Business passbook. Absent UTR confirms a forged/edited screenshot.", "Paytm"),
-                    new DisputeStep(3, "Log Fraud Attempt", "Preserve the customer screenshot/CCTV clip and file a merchant fraud report.", "User + Paytm")
-            );
-            cyber1930 = build1930Text("Merchant Fake Payment Screenshot Fraud", utr, amount, vpa, summary);
-        } else if (isSocialEngineering(lower)) {
-            npciCategory = "SOCIAL_ENGINEERING_1930";
-            regulatoryRoute = "NPCI Fraud Reporting + National Cybercrime Helpline 1930 (Lien Marking)";
-            severity = "CRITICAL_GOLDEN_HOUR";
-            slaTimeline = "Report within 1–24 hrs on 1930 for beneficiary bank account freeze; bank response in 5–10 working days";
-            plainGuidance = localizeGuidance("SCAM", lang, amount, utr);
-            steps = List.of(
-                    new DisputeStep(1, "Call 1930 Immediately (Golden Hour)", "Call 1930 or open cybercrime.gov.in with UTR " + utr + " to freeze the recipient's bank balance.", "User"),
-                    new DisputeStep(2, "Flag Beneficiary VPA on Paytm", "Report " + vpa + " in Paytm Kavach so NPCI/Paytm risk engines flag the mule handle across the network.", "Paytm"),
-                    new DisputeStep(3, "Notify Remitter Bank & Preserve Proof", "Save call logs, WhatsApp chats, and transaction receipt for the cyber acknowledgment number.", "User + Bank")
-            );
-            cyber1930 = build1930Text("UPI Social Engineering / Collect Scam", utr, amount, vpa, summary);
-        } else {
-            npciCategory = "NPCI_UDIR_TECH_DECLINE";
-            regulatoryRoute = "NPCI UPI Dispute Redressal (UDIR) + RBI Failed Transaction TAT Framework";
-            severity = "STANDARD";
-            slaTimeline = "Auto-reversal within T+1 working day; ₹100/day RBI compensation if delayed beyond T+1; RBI Ombudsman after 30 days";
-            plainGuidance = localizeGuidance("TECH", lang, amount, utr);
-            steps = List.of(
-                    new DisputeStep(1, "Do Not Retry Payment Immediately", "Avoid paying twice while status is PENDING; wait for T+1 auto-settlement check.", "User"),
-                    new DisputeStep(2, "Trigger UDIR Status Check", "Submit UTR " + utr + " to Paytm/NPCI UDIR to fetch real-time beneficiary bank confirmation.", "Paytm + NPCI"),
-                    new DisputeStep(3, "Auto-Refund or RBI Ombudsman Escalation", "If neither reversed nor credited after T+1 working day, escalate with bank; after 30 days escalate to RBI CMS Ombudsman.", "Bank + RBI")
-            );
-            cyber1930 = "Not required for technical/pending UPI decline—eligible for automatic NPCI UDIR reversal within T+1 working day.";
-        }
-
-        String draft = """
-                Subject: Formal UPI Grievance [%s] | UTR: %s | Amount: %s
-                Counterparty VPA: %s
-                Regulatory Route: %s
-                Summary: %s
-                Requested Action: Please process under NPCI UDIR / RBI grievance norms and share the dispute reference number.
-                """.formatted(npciCategory, utr, amount, vpa, regulatoryRoute, summary);
-
-        return new DisputeAnalyzeResponse(
-                npciCategory,
-                regulatoryRoute,
-                severity,
-                slaTimeline,
-                plainGuidance,
-                evidence,
-                steps,
-                draft,
-                cyber1930,
-                piiRedactedCount,
-                "KAVACH_LOCAL_DISPUTE_ENGINE"
-        );
-    }
-
-    // Order matters: the most specific / most urgent category is checked first. A plain
-    // "debited but failed, no refund yet" complaint has none of these signals and falls
-    // through to the technical-decline route.
+    // Kept for existing tests and callers: thin wrappers over the shared classifier.
     static boolean isUnauthorizedDebit(String lower) {
-        return KeywordMatcher.containsAny(lower, ".apk", "apk", "screen share", "screen sharing", "screenshare",
-                "anydesk", "teamviewer", "quicksupport", "rustdesk", "remote access",
-                "without my consent", "without my permission", "unauthorized", "unauthorised",
-                "did not authorize", "didn't authorize", "did not authorise", "didn't authorise");
+        return ResolutionCatalog.UNAUTH.equals(ResolutionCatalog.classify(lower).category());
     }
 
     static boolean isMerchantFakeScreenshot(String lower) {
-        return KeywordMatcher.containsAny(lower, "screenshot", "screen shot")
-                && KeywordMatcher.containsAny(lower, "fake", "edited", "forged", "settlement",
-                "soundbox", "shop", "merchant", "paid successfully");
+        return ResolutionCatalog.MERCHANT.equals(ResolutionCatalog.classify(lower).category());
     }
 
     static boolean isSocialEngineering(String lower) {
-        return KeywordMatcher.containsAny(lower, "scam", "scammed", "scammer", "fraud", "fraudster", "cheated",
-                "olx", "enter upi pin", "upi pin", "scan qr", "scan the qr", "scanned qr", "caller",
-                "called me", "impersonat", "fake buyer", "fake seller", "collect request",
-                "lottery", "telegram", "task job", "refund desk");
+        return ResolutionCatalog.SOCIAL.equals(ResolutionCatalog.classify(lower).category());
     }
 
-    private String localizeGuidance(String kind, String lang, String amount, String utr) {
-        return switch (lang) {
-            case "hi-en" -> switch (kind) {
-                case "UNAUTH" -> "Ye unauthorized fraud case hai (" + amount + ", UTR " + utr + "). Turant suspicious app delete karein, bank UPI freeze karein, aur bina der kiye 1930 par report karein taaki scammer ka account freeze ho sake.";
-                case "MERCHANT" -> "Customer ne fake/edited screenshot dikhaya lagta hai. Jab tak Paytm for Business app ya Soundbox mein " + amount + " confirm na dikhe, samaan na dein.";
-                case "SCAM" -> "Ye social engineering scam hai (" + amount + "). Golden Hour mein 1930 par UTR " + utr + " ke saath complaint karne se paise freeze hone ke chances sabse zyada hote hain.";
-                default -> "Ye technical/pending UPI transaction hai (" + amount + ", UTR " + utr + "). RBI rules ke hisaab se T+1 working day mein paisa auto-reverse ho jaata hai—abhi dobara payment na karein.";
-            };
-            case "hi" -> switch (kind) {
-                case "UNAUTH" -> "यह अनधिकृत धोखाधड़ी का मामला है (" + amount + ")। तुरंत संदिग्ध ऐप हटाएं और 1930 पर कॉल करके बैंक खाता फ्रीज करवाएं।";
-                case "MERCHANT" -> "जब तक Paytm for Business ऐप या साउंडबॉक्स में भुगतान न दिखे, स्क्रीनशॉट पर भरोसा न करें।";
-                case "SCAM" -> "यह UPI धोखाधड़ी है। कृपया तुरंत UTR " + utr + " के साथ 1930 पर रिपोर्ट करें।";
-                default -> "यह तकनीकी UPI समस्या है। RBI नियमों के अनुसार T+1 कार्य दिवस में राशि स्वतः वापस आ जाती है।";
-            };
-            case "kn" -> switch (kind) {
-                case "UNAUTH" -> "ಇದು ಅನಧಿಕೃತ ವಂಚನೆ ಪ್ರಕರಣ (" + amount + "). ತಕ್ಷಣ ಅನುಮಾನಾಸ್ಪದ ಆ್ಯಪ್ ಅಳಿಸಿ ಮತ್ತು 1930 ಗೆ ಕರೆ ಮಾಡಿ.";
-                case "MERCHANT" -> "Paytm Business ಆ್ಯಪ್ ಅಥವಾ ಸೌಂಡ್‌ಬಾಕ್ಸ್‌ನಲ್ಲಿ ದೃಢೀಕರಣ ಕಾಣುವವರೆಗೆ ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ನಂಬಬೇಡಿ.";
-                case "SCAM" -> "ಇದು UPI ವಂಚನೆ. ಹಣ ಫ್ರೀಜ್ ಮಾಡಲು ತಕ್ಷಣ UTR " + utr + " ಜೊತೆಗೆ 1930 ಗೆ ದೂರು ನೀಡಿ.";
-                default -> "ಇದು ತಾಂತ್ರಿಕ UPI ಸಮಸ್ಯೆ. RBI ನಿಯಮಗಳ ಪ್ರಕಾರ T+1 ಕೆಲಸದ ದಿನದೊಳಗೆ ಹಣ ಮರಳಿ ಬರುತ್ತದೆ.";
-            };
-            default -> switch (kind) {
-                case "UNAUTH" -> "This is an unauthorized debit incident (" + amount + ", UTR " + utr + "). Remove remote/APK apps immediately, freeze UPI with your bank, and file on 1930 within the Golden Hour.";
-                case "MERCHANT" -> "This matches a forged merchant payment screenshot scam. Only release goods once " + amount + " appears inside your Paytm for Business ledger or Soundbox.";
-                case "SCAM" -> "This is a UPI social-engineering scam (" + amount + "). Calling 1930 immediately with UTR " + utr + " maximizes the chance of putting a lien on the fraudster's account.";
-                default -> "This is a standard pending/technical UPI decline (" + amount + ", UTR " + utr + "). Under RBI/NPCI UDIR norms, funds auto-reverse within T+1 working day—avoid duplicate payment.";
-            };
-        };
-    }
-
-    private String build1930Text(String category, String utr, String amount, String vpa, String summary) {
+    private String build1930Text(String category, String utr, String amount, String vpa, String reports, String summary) {
         return """
                 === 1930 / NCRP CYBERCRIME PRE-FILL ===
                 Incident Category: %s
                 Transaction UTR / Ref: %s
                 Amount Lost: %s
-                Suspect VPA / Handle: %s
+                Suspect VPA / Handle: %s%s
                 Reported At: %s
                 Brief Description: %s
-                """.formatted(category, utr, amount, vpa, IST_FORMAT.format(Instant.now()), summary);
+                """.formatted(category, utr, amount, vpa,
+                reports == null ? "" : " (" + reports + " prior fraud reports on Paytm)",
+                IST_FORMAT.format(Instant.now()), summary.isBlank() ? "See attached receipt." : summary);
     }
 
-    private String resolveSummary(DisputeAnalyzeRequest request) {
-        if (request.incidentSummary() != null && !request.incidentSummary().isBlank()) {
-            return request.incidentSummary().trim();
-        }
-        if (request.scenarioId() != null && !request.scenarioId().isBlank()) {
-            return mockScenarios.stream()
-                    .filter(s -> s.id().equals(request.scenarioId()))
-                    .findFirst()
-                    .map(MockTransaction::userNote)
-                    .orElse("");
-        }
-        return "";
+    private JsonNode args(String key, String value) {
+        return mapper.createObjectNode().put(key, value);
     }
 
-    private Map<String, String> extractEvidence(DisputeAnalyzeRequest request, String summary) {
-        Map<String, String> evidence = new LinkedHashMap<>();
-
-        MockTransaction matchedScenario = null;
-        if (request.scenarioId() != null && !request.scenarioId().isBlank()) {
-            matchedScenario = mockScenarios.stream()
-                    .filter(s -> s.id().equals(request.scenarioId()))
-                    .findFirst()
-                    .orElse(null);
-        }
-
-        String utr = firstNonBlank(request.utr(),
-                matchedScenario != null ? matchedScenario.utr() : null,
-                findFirstMatch(UTR_PATTERN, summary));
-        if (!utr.isBlank()) {
-            evidence.put("utr", utr);
-        }
-
-        String amount = firstNonBlank(request.amountInr(),
-                matchedScenario != null ? "₹" + matchedScenario.amountInr() : null,
-                findAmountMatch(summary));
-        if (!amount.isBlank()) {
-            evidence.put("amount", amount.startsWith("₹") ? amount : "₹" + amount);
-        }
-
-        String vpa = firstNonBlank(request.counterpartyVpa(),
-                matchedScenario != null ? matchedScenario.vpa() : null,
-                findFirstMatch(VPA_PATTERN, summary));
-        if (!vpa.isBlank()) {
-            evidence.put("vpa", vpa);
-        }
-
-        if (matchedScenario != null) {
-            evidence.put("timestamp", matchedScenario.timestamp());
-            evidence.put("counterparty", matchedScenario.merchantOrCounterparty());
-        } else {
-            evidence.put("timestamp", IST_FORMAT.format(Instant.now()));
-        }
-
-        return evidence;
+    private static String modelValue(JsonNode proposal, String field) {
+        return proposal == null ? null : proposal.path(field).asText(null);
     }
 
-    private static String oneOf(String raw, Set<String> allowed, String fallback) {
-        String value = raw == null ? "" : raw.trim().toUpperCase(Locale.ROOT);
-        return allowed.contains(value) ? value : fallback;
+    private static String rupees(String amount) {
+        if (amount.isBlank()) {
+            return "";
+        }
+        return amount.startsWith("₹") ? amount : "₹" + amount;
     }
 
-    private String firstNonBlank(String... candidates) {
+    private static void putIfPresent(Map<String, String> m, String key, String value) {
+        if (value != null && !value.isBlank()) {
+            m.put(key, value.trim());
+        }
+    }
+
+    private static boolean blank(String s) {
+        return s == null || s.isBlank();
+    }
+
+    private static String normalizeOwner(String ownerId) {
+        return blank(ownerId) ? "anonymous" : ownerId.trim();
+    }
+
+    private static String firstNonBlank(String... candidates) {
         for (String c : candidates) {
-            if (c != null && !c.isBlank()) {
+            if (!blank(c)) {
                 return c.trim();
             }
         }
         return "";
-    }
-
-    private String findFirstMatch(Pattern pattern, String text) {
-        Matcher m = pattern.matcher(text);
-        return m.find() ? m.group() : "";
-    }
-
-    private String findAmountMatch(String text) {
-        Matcher m = AMOUNT_PATTERN.matcher(text);
-        return m.find() ? "₹" + m.group(1) : "";
     }
 }

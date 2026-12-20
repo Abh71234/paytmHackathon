@@ -49,6 +49,29 @@ function readFileAsBase64(file) {
   });
 }
 
+const SOURCE_LABEL = { PLANNER: 'Rule', MODEL: 'Gemini', POLICY: 'Policy' };
+
+function DecisionTrace({ steps }) {
+  if (!steps || steps.length === 0) return null;
+  return (
+    <details className="trace-box">
+      <summary>How Kavach decided ({steps.length} steps)</summary>
+      <ol className="trace-list">
+        {steps.map((s) => (
+          <li key={s.step}>
+            <span className={`trace-src trace-${s.source.toLowerCase()}`}>
+              {SOURCE_LABEL[s.source] || s.source}
+            </span>
+            <code>{s.tool}</code>
+            {s.input && <span className="trace-input"> ({s.input})</span>}
+            <div className="trace-output">{s.output}</div>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
 function ConsentHint() {
   return (
     <div className="hint-text consent-hint">
@@ -449,6 +472,8 @@ export default function App() {
                     </div>
                   )}
 
+                <DecisionTrace steps={scamResult.agentTrace} />
+
                 <div className="action-box">
                   <strong>Recommended Next Step:</strong>
                   <p>{scamResult.recommendedAction}</p>
@@ -600,6 +625,8 @@ export default function App() {
                     ))}
                   </div>
                 </div>
+
+                <DecisionTrace steps={disputeResult.agentTrace} />
 
                 <div className="packet-box">
                   <div className="packet-head">
