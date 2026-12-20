@@ -94,7 +94,7 @@ public class HeuristicScamEngine {
         }
         if (fearTerms >= 2) {
             score += 15;
-            redFlags.add("Stacks several threats at once (e.g. customs + arrest), a common pressure tactic.");
+            redFlags.add("Stacks several threats at once (block, suspension, arrest...), a common pressure tactic.");
         }
 
         if (containsAny(lower, ".apk", "anydesk", "teamviewer", "quicksupport", "rustdesk", "screen share")) {

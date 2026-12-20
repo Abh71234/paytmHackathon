@@ -49,6 +49,14 @@ function readFileAsBase64(file) {
   });
 }
 
+const ENTITY_LABEL = {
+  vpa: 'UPI ID',
+  payeeName: 'Payee name',
+  amount: 'Amount',
+  note: 'Note',
+  urlOrUri: 'Link',
+};
+
 const SOURCE_LABEL = { PLANNER: 'Rule', MODEL: 'Gemini', POLICY: 'Policy' };
 
 function DecisionTrace({ steps }) {
@@ -464,7 +472,7 @@ export default function App() {
                       <div className="kv-grid">
                         {Object.entries(scamResult.extractedEntities).map(([k, v]) => (
                           <div key={k} className="kv-item">
-                            <span className="kv-key">{k}</span>
+                            <span className="kv-key">{ENTITY_LABEL[k] || k}</span>
                             <span className="kv-val">{v}</span>
                           </div>
                         ))}
