@@ -1,6 +1,6 @@
-# Kavach AI: pitch voice-over script
+# Kavach AI: pitch deck speaker notes
 
-The same text is in each slide's speaker notes. In the video, slide 8 is replaced by a live screen recording of the app with the demo lines below.
+The same text is in each slide's speaker notes.
 
 ## Slide 1: Title  (13 s)
 
@@ -33,15 +33,6 @@ Therefore, we built Kavach: a trust layer inside Paytm. Check Before You Pay giv
 ## Slide 8: Solution: Demo  (17 s)
 
 Here's the live prototype. A fake KYC message gets HIGH RISK, ninety-nine out of a hundred, because the link puts the Paytm name on a lookalike domain. And the user sees exactly how Kavach decided: every tool it ran, and what each one found.
-
-**Video (live demo):**
-
-1. Here's the live prototype. I tick the privacy consent box, and paste a fake KYC message.
-2. Kavach flags it high risk, ninety-nine out of a hundred. The link puts the Paytm name on a lookalike domain.
-3. Open How Kavach decided, and you see every tool it ran, and what each one found.
-4. Next, a tampered QR code. The UPI ID belongs to Sharma Medicals, but the name says Ramesh Kumar, so Kavach warns that the QR may have been altered.
-5. Now, Fix My Transaction. Here, money was taken after the user installed an app from WhatsApp.
-6. Kavach finds the transaction, sees that the receiving UPI ID has twelve fraud reports, and builds a golden-hour plan, with the 1930 packet ready to copy.
 
 ## Slide 9: Solution: So  (16 s)
 
